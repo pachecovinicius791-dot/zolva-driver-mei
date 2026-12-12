@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Zolva Driver MEI — Vídeo Explicativo (16:9)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Manrope:wght@500;700;800&family=Sora:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        background: #06050b;
+        color: #f5f3ff;
+        font-family: 'Manrope', sans-serif;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+      }
+      .wrap {
+        width: 100%;
+        max-width: 1080px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      .top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .title {
+        font-family: 'Sora', sans-serif;
+        font-size: 18px;
+        font-weight: 700;
+      }
+      .sub {
+        font-size: 12px;
+        color: #a1a1aa;
+      }
+      .stage {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        border-radius: 18px;
+        overflow: hidden;
+        border: 1px solid rgba(192, 132, 252, 0.25);
+        box-shadow: 0 28px 80px -20px rgba(0, 0, 0, 0.9);
+        background: #06050b;
+      }
+      canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        background: rgba(192, 132, 252, 0.06);
+        border: 1px solid rgba(192, 132, 252, 0.14);
+        border-radius: 14px;
+        padding: 12px 16px;
+      }
+      button {
+        cursor: pointer;
+        border: 0;
+        border-radius: 10px;
+        padding: 10px 16px;
+        font-family: 'Manrope', sans-serif;
+        font-size: 13px;
+        font-weight: 700;
+        transition: transform 0.15s ease, filter 0.15s ease;
+      }
+      button:hover { filter: brightness(1.08); transform: translateY(-1px); }
+      .btn-primary {
+        background: linear-gradient(180deg, #a855f7 0%, #7c3aed 100%);
+        color: #fff;
+      }
+      .btn-emerald {
+        background: linear-gradient(180deg, #34d399 0%, #059669 100%);
+        color: #03130f;
+      }
+      .btn-ghost {
+        background: rgba(255, 255, 255, 0.07);
+        color: #e4e4e7;
+      }
+      .bar-wrap {
+        flex: 1;
+        min-width: 180px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      input[type='range'] {
+        flex: 1;
+        accent-color: #a855f7;
+      }
+      .time {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 12px;
+        color: #c4b5fd;
+        min-width: 72px;
+        text-align: right;
+      }
+      .status {
+        font-size: 12px;
+        color: #34d399;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="top">
+        <div>
+          <div class="title">Zolva Driver MEI — Vídeo Apresentação (16:9 Full HD)</div>
+          <div class="sub">Padrão visual Zolva • 1920×1080 • 24 segundos</div>
+        </div>
+        <a href="/" style="color:#c084fc;font-size:13px;font-weight:700;text-decoration:none;">← Voltar para o App</a>
+      </div>
+
+      <div class="stage">
+        <canvas id="videoCanvas" width="1920" height="1080"></canvas>
+      </div>
+
+      <div class="controls">
+        <button id="playBtn" class="btn-primary">▶ Assistir</button>
+        <button id="restartBtn" class="btn-ghost">↺ Reiniciar</button>
+        <div class="bar-wrap">
+          <input id="scrubber" type="range" min="0" max="24" step="0.05" value="0" />
+          <span id="timeLabel" class="time">00.0s / 24s</span>
+        </div>
+        <button id="exportBtn" class="btn-emerald">⬇ Gravar e Baixar Vídeo (.webm)</button>
+        <span id="statusText" class="status"></span>
+      </div>
+    </div>
+
+    <script>
+      const canvas = document.getElementById('videoCanvas');
+      const ctx = canvas.getContext('2d');
+      const playBtn = document.getElementById('playBtn');
+      const restartBtn = document.getElementById('restartBtn');
+      const exportBtn = document.getElementById('exportBtn');
+      const scrubber = document.getElementById('scrubber');
+      const timeLabel = document.getElementById('timeLabel');
+      const statusText = document.getElementById('statusText');
+
+      const DURATION = 24; // seconds
+      let currentTime = 0;
+      let playing = true;
+      let lastTs = null;
+      let recording = false;
+
+      const easeOut = (t) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
+      const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+      function drawOrigamiZ(x, y, size, alpha = 1) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(x, y);
+        const s = size / 64;
+        ctx.scale(s, s);
+
+        // Rounded bg
+        ctx.fillStyle = '#161126';
+        ctx.beginPath();
+        ctx.roundRect(0, 0, 64, 64, 16);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(216,180,254,0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Bottom fold
+        const gBot = ctx.createLinearGradient(16, 48, 48, 28);
+        gBot.addColorStop(0, '#6D28D9');
+        gBot.addColorStop(1, '#DDD6FE');
+        ctx.fillStyle = gBot;
+        ctx.beginPath();
+        ctx.moveTo(33.5, 26);
+        ctx.lineTo(39, 31.5);
+        ctx.lineTo(28, 42.5);
+        ctx.lineTo(49.5, 42.5);
+        ctx.lineTo(49.5, 49.5);
+        ctx.lineTo(14.5, 49.5);
+        ctx.lineTo(14.5, 44.2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Top fold
+        const gTop = ctx.createLinearGradient(16, 16, 48, 36);
+        gTop.addColorStop(0, '#F3E8FF');
+        gTop.addColorStop(0.55, '#C084FC');
+        gTop.addColorStop(1, '#9333EA');
+        ctx.fillStyle = gTop;
+        ctx.beginPath();
+        ctx.moveTo(14.5, 14.5);
+        ctx.lineTo(49.5, 14.5);
+        ctx.lineTo(49.5, 19.8);
+        ctx.lineTo(33, 36.3);
+        ctx.lineTo(27.5, 30.8);
+        ctx.lineTo(36, 22.3);
+        ctx.lineTo(14.5, 22.3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawGlassCard(x, y, w, h, border = 'rgba(192,132,252,0.22)', fill = 'rgba(22,16,40,0.82)') {
+        ctx.save();
+        ctx.fillStyle = fill;
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, 26);
+        ctx.fill();
+        ctx.strokeStyle = border;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawBackground(t) {
+        const bg = ctx.createLinearGradient(0, 0, 1920, 1080);
+        bg.addColorStop(0, '#05040A');
+        bg.addColorStop(0.5, '#0D081B');
+        bg.addColorStop(1, '#05040A');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, 1920, 1080);
+
+        // Moving purple glow
+        const gx = 960 + Math.sin(t * 0.6) * 260;
+        const gy = 360 + Math.cos(t * 0.4) * 120;
+        const glow = ctx.createRadialGradient(gx, gy, 40, gx, gy, 720);
+        glow.addColorStop(0, 'rgba(168, 85, 247, 0.22)');
+        glow.addColorStop(1, 'rgba(168, 85, 247, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, 1920, 1080);
+
+        // Subtle grid
+        ctx.strokeStyle = 'rgba(168, 85, 247, 0.045)';
+        ctx.lineWidth = 1;
+        for (let x = 0; x < 1920; x += 80) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 1080); ctx.stroke();
+        }
+        for (let y = 0; y < 1080; y += 80) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1920, y); ctx.stroke();
+        }
+
+        // Top Zolva watermark bar
+        drawOrigamiZ(72, 48, 52, 0.95);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '700 28px Sora, sans-serif';
+        ctx.fillText('Zolva', 138, 78);
+        ctx.fillStyle = '#C084FC';
+        ctx.font = '600 14px "JetBrains Mono", monospace';
+        ctx.fillText('DRIVER MEI  •  COLETA FULL', 138, 98);
+
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.font = '600 18px "JetBrains Mono", monospace';
+        ctx.fillText('driver.zolva.com.br', 1610, 78);
+      }
+
+      function renderScene(t) {
+        drawBackground(t);
+
+        // Scene 1: Intro (0 - 4.5s)
+        if (t < 4.5) {
+          const p = easeOut(clamp01(t / 1.1));
+          const fadeOut = t > 3.9 ? 1 - clamp01((t - 3.9) / 0.6) : 1;
+          ctx.save();
+          ctx.globalAlpha = p * fadeOut;
+
+          drawOrigamiZ(896, 250 - (1 - p) * 40, 128, 1);
+
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#C084FC';
+          ctx.font = '700 22px "JetBrains Mono", monospace';
+          ctx.fillText('ECOSSISTEMA ZOLVA  •  EDIÇÃO MOTORISTA', 960, 445);
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '800 76px Sora, sans-serif';
+          ctx.fillText('Zolva Driver MEI', 960, 540);
+
+          ctx.fillStyle = '#D4D4D8';
+          ctx.font = '600 32px Manrope, sans-serif';
+          ctx.fillText('Controle total para quem roda Coleta Full no Mercado Livre', 960, 610);
+
+          // Feature pills
+          const pills = ['Rotas R$ 322 & 2ª Saída', 'Conferência Full OCR', 'Lucro Real & Gov.br', 'Perfil & Selos'];
+          pills.forEach((txt, i) => {
+            const px = 310 + i * 335;
+            drawGlassCard(px, 700, 310, 64, 'rgba(168,85,247,0.35)', 'rgba(168,85,247,0.12)');
+            ctx.fillStyle = '#F3E8FF';
+            ctx.font = '700 20px Manrope, sans-serif';
+            ctx.fillText(txt, px + 155, 739);
+          });
+          ctx.restore();
+        }
+
+        // Scene 2: Alertas 09h / 12h / 15h30 & 2ª Saída (4.5 - 9.5s)
+        else if (t < 9.5) {
+          const local = t - 4.5;
+          const p = easeOut(clamp01(local / 0.8));
+          ctx.save();
+          ctx.globalAlpha = p;
+
+          ctx.fillStyle = '#C084FC';
+          ctx.font = '700 20px "JetBrains Mono", monospace';
+          ctx.fillText('01  •  ROTAS DIÁRIAS & 2ª SAÍDA', 120, 210);
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '800 58px Sora, sans-serif';
+          ctx.fillText('Alertas inteligentes às', 120, 285);
+          ctx.fillStyle = '#A855F7';
+          ctx.fillText('09:00, 12:00 e 15:30', 120, 355);
+
+          ctx.fillStyle = '#A1A1AA';
+          ctx.font = '500 26px Manrope, sans-serif';
+          ctx.fillText('Confirmou? Lança R$ 322 no calendário. Folga? Marca X.', 120, 420);
+          ctx.fillText('Deu 15:30? O app te chama pra fazer a segundinha!', 120, 462);
+
+          // Radar card
+          drawGlassCard(120, 520, 740, 230, 'rgba(52,211,153,0.4)', 'rgba(16,185,129,0.08)');
+          ctx.fillStyle = '#34D399';
+          ctx.font = '700 20px "JetBrains Mono", monospace';
+          ctx.fillText('RADAR DA 2ª SAÍDA  •  ROTA 82 KM', 160, 575);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '800 52px "JetBrains Mono", monospace';
+          ctx.fillText('R$ 322  →  R$ 644 / dia', 160, 648);
+          ctx.fillStyle = '#A7F3D0';
+          ctx.font = '600 24px Manrope, sans-serif';
+          ctx.fillText('Simula diesel na hora e mostra o lucro livre antes de sair', 160, 705);
+
+          // Right Mockup: 3 Alert Cards
+          const alerts = [
+            { time: '09:00', title: 'Bora rodar hoje?', desc: 'Confirma R$ 322 ou marca X de folga', color: '#A855F7' },
+            { time: '12:00', title: 'Lembrete de Conquista', desc: 'Mostra suas rotas e incentiva a 2ª saída', color: '#F59E0B' },
+            { time: '15:30', title: 'Chamada da Segundinha!', desc: '"Bora, chega de preguiça homem!"', color: '#34D399' },
+          ];
+          alerts.forEach((al, idx) => {
+            const ap = easeOut(clamp01((local - idx * 0.35) / 0.6));
+            const y = 210 + idx * 200 + (1 - ap) * 30;
+            drawGlassCard(980, y, 800, 165, al.color + '66');
+            ctx.fillStyle = al.color;
+            ctx.font = '700 26px "JetBrains Mono", monospace';
+            ctx.fillText(al.time, 1025, y + 58);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 32px Sora, sans-serif';
+            ctx.fillText(al.title, 1150, y + 58);
+            ctx.fillStyle = '#D4D4D8';
+            ctx.font = '500 24px Manrope, sans-serif';
+            ctx.fillText(al.desc, 1025, y + 115);
+          });
+          ctx.restore();
+        }
+
+        // Scene 3: Conferência Full OCR + Fotos (9.5 - 14.5s)
+        else if (t < 14.5) {
+          const local = t - 9.5;
+          const p = easeOut(clamp01(local / 0.8));
+          ctx.save();
+          ctx.globalAlpha = p;
+
+          ctx.fillStyle = '#C084FC';
+          ctx.font = '700 20px "JetBrains Mono", monospace';
+          ctx.fillText('02  •  CONFERÊNCIA FULL INTELIGENTE', 120, 210);
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '800 58px Sora, sans-serif';
+          ctx.fillText('Envio Logistics × Papel da Base', 120, 285);
+
+          ctx.fillStyle = '#A1A1AA';
+          ctx.font = '500 26px Manrope, sans-serif';
+          ctx.fillText('Tire foto do comprovante na descarga: o OCR lê em alto contraste,', 120, 345);
+          ctx.fillText('salva por mês/quinzena e já avisa se bateu ou deu divergência.', 120, 385);
+
+          // Left Card: Envio vs Base
+          drawGlassCard(120, 450, 820, 410, 'rgba(52,211,153,0.45)', 'rgba(16,185,129,0.08)');
+          ctx.fillStyle = '#34D399';
+          ctx.font = '700 24px "JetBrains Mono", monospace';
+          ctx.fillText('STATUS: POSITIVO (CONFERIDO)', 170, 520);
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '800 56px "JetBrains Mono", monospace';
+          ctx.fillText('Envio: 148   |   Base: 148', 170, 615);
+
+          ctx.fillStyle = '#D4D4D8';
+          ctx.font = '600 24px Manrope, sans-serif';
+          ctx.fillText('Foto da nota arquivada em Dezembro • 1ª Quinzena', 170, 695);
+          ctx.fillText('Botão 1-clique para copiar resumo e mandar no WhatsApp da base', 170, 745);
+
+          // Right Card: Divergência + PDF
+          drawGlassCard(1000, 450, 780, 410, 'rgba(244,63,94,0.45)', 'rgba(244,63,94,0.08)');
+          ctx.fillStyle = '#FB7185';
+          ctx.font = '700 24px "JetBrains Mono", monospace';
+          ctx.fillText('EXEMPLO DIVERGÊNCIA: NEGATIVO (-2)', 1050, 520);
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '800 56px "JetBrains Mono", monospace';
+          ctx.fillText('Envio: 185   |   Base: 183', 1050, 615);
+
+          ctx.fillStyle = '#FECDD3';
+          ctx.font = '600 24px Manrope, sans-serif';
+          ctx.fillText('Diferença destacada automaticamente (-2 pacotes)', 1050, 695);
+          ctx.fillText('Exporta tudo em Relatório PDF com as fotos anexadas!', 1050, 745);
+
+          ctx.restore();
+        }
+
+        // Scene 4: Gestão MEI + Diesel Real + Gov.br (14.5 - 19.5s)
+        else if (t < 19.5) {
+          const local = t - 14.5;
+          const p = easeOut(clamp01(local / 0.8));
+          ctx.save();
+          ctx.globalAlpha = p;
+
+          ctx.fillStyle = '#C084FC';
+          ctx.font = '700 20px "JetBrains Mono", monospace';
+          ctx.fillText('03  •  GESTÃO MEI, DIESEL REAL & GOV.BR', 120, 210);
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '800 58px Sora, sans-serif';
+          ctx.fillText('Seu lucro real na quinzena, sem susto', 120, 285);
+
+          // Left P&L Card
+          drawGlassCard(120, 355, 820, 520);
+          ctx.fillStyle = '#C084FC';
+          ctx.font = '700 22px "JetBrains Mono", monospace';
+          ctx.fillText('FECHAMENTO DA 1ª QUINZENA  •  12 ROTAS', 170, 415);
+
+          const lines = [
+            { l: 'Faturamento Bruto (12x R$ 322)', v: 'R$ 3.864,00', c: '#C084FC' },
+            { l: '(-) Diesel Real (4,6 km/L)', v: '- R$ 940,00', c: '#FBBF24' },
+            { l: '(-) Besteirinhas / Alimentação na rua', v: '- R$ 215,00', c: '#FB7185' },
+            { l: '(=) Lucro Líquido Real', v: 'R$ 2.709,00', c: '#34D399' },
+          ];
+          lines.forEach((ln, idx) => {
+            const y = 490 + idx * 92;
+            ctx.fillStyle = idx === 3 ? '#FFFFFF' : '#D4D4D8';
+            ctx.font = idx === 3 ? '800 28px Sora, sans-serif' : '600 25px Manrope, sans-serif';
+            ctx.fillText(ln.l, 170, y);
+            ctx.fillStyle = ln.c;
+            ctx.font = '800 32px "JetBrains Mono", monospace';
+            ctx.fillText(ln.v, 650, y);
+          });
+
+          // Right Cards: Gov.br + DAS + Metas
+          drawGlassCard(1000, 355, 780, 240, 'rgba(168,85,247,0.4)');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '700 30px Sora, sans-serif';
+          ctx.fillText('Nota Fiscal MEI direto no Gov.br', 1045, 420);
+          ctx.fillStyle = '#D4D4D8';
+          ctx.font = '500 22px Manrope, sans-serif';
+          ctx.fillText('Texto pronto para copiar, link direto para o Emissor Nacional,', 1045, 475);
+          ctx.fillText('controle de "Pago na Conta" e envio no WhatsApp.', 1045, 512);
+
+          drawGlassCard(1000, 635, 780, 240, 'rgba(245,158,11,0.4)');
+          ctx.fillStyle = '#FBBF24';
+          ctx.font = '700 30px Sora, sans-serif';
+          ctx.fillText('Alerta do DAS (Dia 20) + Metas em Rotas', 1045, 700);
+          ctx.fillStyle = '#D4D4D8';
+          ctx.font = '500 22px Manrope, sans-serif';
+          ctx.fillText('Termômetro Semanal, Quinzenal e Mensal em quantidade de rotas', 1045, 755);
+          ctx.fillText('e aviso automático para não atrasar o DAS do MEI.', 1045, 792);
+
+          ctx.restore();
+        }
+
+        // Scene 5: Perfil, Nuvem Supabase, Ranking & Outro (19.5 - 24s)
+        else {
+          const local = t - 19.5;
+          const p = easeOut(clamp01(local / 0.8));
+          ctx.save();
+          ctx.globalAlpha = p;
+
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#C084FC';
+          ctx.font = '700 22px "JetBrains Mono", monospace';
+          ctx.fillText('04  •  NUVEM SUPABASE + RANKING DA TURMA + SEL0S', 960, 230);
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '800 66px Sora, sans-serif';
+          ctx.fillText('Suba de nível e tire onda no grupo', 960, 325);
+
+          const cards = [
+            { title: 'Perfil do Caminhão', desc: 'Foto do bruto, placa Mercosul e cadastro completo' },
+            { title: '10 Selos & Níveis XP', desc: 'Do Iniciante de Pista até Lenda Zolva' },
+            { title: 'Ranking Ao Vivo', desc: 'Nuvem Supabase + Card PNG para Status/Insta' },
+          ];
+          cards.forEach((c, i) => {
+            const x = 180 + i * 540;
+            drawGlassCard(x, 420, 490, 250, 'rgba(168,85,247,0.4)');
+            ctx.fillStyle = '#F3E8FF';
+            ctx.font = '700 30px Sora, sans-serif';
+            ctx.fillText(c.title, x + 245, 515);
+            ctx.fillStyle = '#A1A1AA';
+            ctx.font = '500 22px Manrope, sans-serif';
+            ctx.fillText(c.desc.slice(0, 28), x + 245, 575);
+            ctx.fillText(c.desc.slice(28), x + 245, 608);
+          });
+
+          drawGlassCard(510, 745, 900, 120, 'rgba(168,85,247,0.65)', 'rgba(124,58,237,0.28)');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '800 44px "JetBrains Mono", monospace';
+          ctx.fillText('https://driver.zolva.com.br', 960, 820);
+
+          ctx.restore();
+        }
+      }
+
+      function tick(ts) {
+        if (lastTs !== null && playing) {
+          const dt = (ts - lastTs) / 1000;
+          currentTime += dt;
+          if (currentTime >= DURATION) {
+            if (recording) {
+              currentTime = DURATION;
+              playing = false;
+            } else {
+              currentTime = 0;
+            }
+          }
+          scrubber.value = currentTime.toFixed(2);
+          timeLabel.textContent = `${currentTime.toFixed(1).padStart(4, '0')}s / ${DURATION}s`;
+        }
+        lastTs = ts;
+        renderScene(currentTime);
+        requestAnimationFrame(tick);
+      }
+
+      playBtn.addEventListener('click', () => {
+        playing = !playing;
+        playBtn.textContent = playing ? '⏸ Pausar' : '▶ Assistir';
+      });
+
+      restartBtn.addEventListener('click', () => {
+        currentTime = 0;
+        playing = true;
+        playBtn.textContent = '⏸ Pausar';
+      });
+
+      scrubber.addEventListener('input', (e) => {
+        currentTime = parseFloat(e.target.value);
+        timeLabel.textContent = `${currentTime.toFixed(1).padStart(4, '0')}s / ${DURATION}s`;
+      });
+
+      exportBtn.addEventListener('click', () => {
+        if (recording) return;
+        recording = true;
+        exportBtn.disabled = true;
+        statusText.textContent = 'Gravando 24s em Full HD... aguarde!';
+        currentTime = 0;
+        playing = true;
+        playBtn.textContent = '⏸ Pausar';
+
+        const stream = canvas.captureStream(60);
+        const recorder = new MediaRecorder(stream, {
+          mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+            ? 'video/webm;codecs=vp9'
+            : 'video/webm',
+          videoBitsPerSecond: 6000000,
+        });
+        const chunks = [];
+        recorder.ondataavailable = (ev) => {
+          if (ev.data.size > 0) chunks.push(ev.data);
+        };
+        recorder.onstop = () => {
+          const blob = new Blob(chunks, { type: 'video/webm' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'zolva-driver-mei-apresentacao-16x9.webm';
+          a.click();
+          URL.revokeObjectURL(url);
+          recording = false;
+          exportBtn.disabled = false;
+          statusText.textContent = '✓ Vídeo baixado!';
+          setTimeout(() => (statusText.textContent = ''), 4000);
+        };
+
+        recorder.start();
+        const checkDone = setInterval(() => {
+          if (currentTime >= DURATION - 0.05 || !recording) {
+            clearInterval(checkDone);
+            if (recorder.state === 'recording') recorder.stop();
+          }
+        }, 150);
+      });
+
+      requestAnimationFrame(tick);
+    </script>
+  </body>
+</html>
