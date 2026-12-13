@@ -62,6 +62,9 @@ export interface DriverSettings {
   cnpj: string;
   vehicleCategory: VehicleCategory;
   truckModel: string;
+  truckNickname: string;
+  bumperPhrase: string;
+  truckMods: string[];
   truckPlate: string;
   truckPhotoId: string;
   routeValue: number;
@@ -88,6 +91,10 @@ export interface FortnightNfseStatus {
   paymentStatus?: FortnightPaymentStatus;
   paidAt?: string;
   paidAmount?: number;
+  pdfId?: string;
+  pdfName?: string;
+  pdfMime?: string;
+  pdfUploadedAt?: string;
 }
 
 export interface DailyChecklist {
@@ -117,4 +124,5 @@ export type ActiveTab =
   | 'full'
   | 'diesel'
   | 'mei'
-  | 'profile';
+  | 'profile'
+  | 'garage';

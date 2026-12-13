@@ -14,6 +14,7 @@ import {
   Milestone,
   Send,
   Settings,
+  Share2,
   ShieldCheck,
   Trash2,
   Upload,
@@ -36,6 +37,7 @@ import {
   getRouteCount,
   getTodayStr,
 } from '../utils/storage';
+import { getPhoto, savePhoto } from '../utils/photoDb';
 
 interface MeiGovTabProps {
   settings: DriverSettings;
@@ -48,6 +50,7 @@ interface MeiGovTabProps {
   onUpdateSettings: (partial: Partial<DriverSettings>) => void;
   onToggleNfse: (key: string) => void;
   onSetPaymentStatus: (key: string, status: FortnightPaymentStatus) => void;
+  onUpdateNfse: (key: string, patch: Partial<FortnightNfseStatus>) => void;
   onToggleDasPaid: (monthKey: string) => void;
   onDeleteExpense: (id: string) => void;
 }
@@ -63,6 +66,7 @@ export const MeiGovTab: React.FC<MeiGovTabProps> = ({
   onUpdateSettings,
   onToggleNfse,
   onSetPaymentStatus,
+  onUpdateNfse,
   onToggleDasPaid,
   onDeleteExpense,
 }) => {
@@ -73,6 +77,107 @@ export const MeiGovTab: React.FC<MeiGovTabProps> = ({
   const [copiedField, setCopiedField] = useState<'desc' | 'val' | 'wa' | null>(null);
   const [restoreFeedback, setRestoreFeedback] = useState<string | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [nfsePdfBusy, setNfsePdfBusy] = useState(false);
+  const [nfseFeedback, setNfseFeedback] = useState<string | null>(null);
+
+  const formatNfseFriendlyTitle = (key: string) => {
+    const match = key.match(/^(\d{4}-\d{2})-Q([12])$/);
+    if (!match) return `Nota ${key}`;
+    const [, ym, q] = match;
+    const rawLabel = formatMonthLabel(ym);
+    const capitalized = rawLabel.charAt(0).toUpperCase() + rawLabel.slice(1);
+    return `Nota ${q}ª Quinzena de ${capitalized}`;
+  };
+
+  const handleAttachNfsePdf = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setNfsePdfBusy(true);
+    setNfseFeedback(null);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      const pdfId = `nfse_${nfseKey}`;
+      await savePhoto(pdfId, dataUrl);
+      onUpdateNfse(nfseKey, {
+        emitted: true,
+        emittedAt: nfseStatus[nfseKey]?.emittedAt || new Date().toISOString(),
+        pdfId,
+        pdfName: file.name,
+        pdfMime: file.type || 'application/pdf',
+        pdfUploadedAt: new Date().toISOString(),
+      });
+      setNfseFeedback(`${formatNfseFriendlyTitle(nfseKey)} salva com sucesso!`);
+    } catch {
+      setNfseFeedback('Não foi possível salvar o arquivo da nota.');
+    } finally {
+      setNfsePdfBusy(false);
+    }
+  };
+
+  const buildDownloadFileName = (item: FortnightNfseStatus) => {
+    const friendly = formatNfseFriendlyTitle(item.key).replace(/\s+/g, '_').replace(/\//g, '-');
+    const ext = item.pdfName?.split('.').pop() || (item.pdfMime?.includes('image') ? 'png' : 'pdf');
+    return `${friendly}.${ext}`;
+  };
+
+  const handleDownloadSavedNfse = async (item: FortnightNfseStatus) => {
+    if (!item.pdfId) return;
+    const dataUrl = await getPhoto(item.pdfId);
+    if (!dataUrl) {
+      setNfseFeedback('Arquivo não encontrado neste aparelho.');
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = buildDownloadFileName(item);
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setNfseFeedback(`Baixando ${formatNfseFriendlyTitle(item.key)}...`);
+  };
+
+  const handleShareSavedNfse = async (item: FortnightNfseStatus) => {
+    if (!item.pdfId) return;
+    const dataUrl = await getPhoto(item.pdfId);
+    if (!dataUrl) {
+      setNfseFeedback('Arquivo não encontrado neste aparelho.');
+      return;
+    }
+    const title = formatNfseFriendlyTitle(item.key);
+    try {
+      const res = await fetch(dataUrl);
+      const blob = await res.blob();
+      const file = new File([blob], buildDownloadFileName(item), {
+        type: item.pdfMime || blob.type || 'application/pdf',
+      });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          title,
+          text: `${title} — Zolva Driver MEI`,
+          files: [file],
+        });
+        return;
+      }
+    } catch {
+      // fallback below
+    }
+    await handleDownloadSavedNfse(item);
+    window.open(
+      `https://wa.me/?text=${encodeURIComponent(`Segue a *${title}* emitida no portal Gov.br.`)}`,
+      '_blank',
+      'noopener,noreferrer'
+    );
+  };
+
+  const savedNfseList = Object.values(nfseStatus)
+    .filter((item) => Boolean(item.pdfId))
+    .sort((a, b) => b.key.localeCompare(a.key));
 
   const cardClass = theme === 'dark' ? 'zolva-glass' : 'zolva-glass-light';
   const inputBg =
@@ -343,6 +448,38 @@ export const MeiGovTab: React.FC<MeiGovTabProps> = ({
             </a>
           )}
 
+          {/* Attach & Save Emitted NFS-e PDF */}
+          <div className="rounded-xl border border-purple-500/25 bg-purple-500/[0.07] p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className={`text-[11px] font-bold flex items-center gap-1.5 ${theme === 'dark' ? 'text-purple-200' : 'text-purple-700'}`}>
+                <Upload className="h-3.5 w-3.5 text-purple-400" />
+                Anexar PDF da Nota Emitida ({formatNfseFriendlyTitle(nfseKey)})
+              </p>
+              {nfseStatus[nfseKey]?.pdfId && (
+                <span className="font-mono text-[10px] font-bold text-emerald-400">
+                  PDF Salvo
+                </span>
+              )}
+            </div>
+            <label className={`cursor-pointer flex items-center justify-center gap-2 rounded-xl border border-purple-500/40 bg-purple-500/15 py-2.5 text-xs font-bold hover:bg-purple-500/25 transition ${theme === 'dark' ? 'text-purple-200' : 'text-purple-700'}`}>
+              <Upload className="h-4 w-4" />
+              {nfsePdfBusy
+                ? 'Salvando PDF...'
+                : nfseStatus[nfseKey]?.pdfId
+                ? 'Substituir PDF da Nota'
+                : 'Colocar PDF / Foto da Nota Emitida'}
+              <input
+                type="file"
+                accept="application/pdf,image/*"
+                onChange={handleAttachNfsePdf}
+                className="hidden"
+              />
+            </label>
+            {nfseFeedback && (
+              <p className="text-[11px] text-emerald-400 text-center">{nfseFeedback}</p>
+            )}
+          </div>
+
           {/* Fortnight Payment Status (Caiu na conta?) */}
           <div className="pt-2 border-t border-white/[0.06] space-y-2">
             <p className="font-mono text-[10px] uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
@@ -388,6 +525,82 @@ export const MeiGovTab: React.FC<MeiGovTabProps> = ({
             <FileDown className="h-4 w-4" />
             {pdfBusy ? 'Gerando PDF...' : 'Baixar Relatório PDF da Quinzena (com Fotos Full)'}
           </button>
+        </div>
+
+        {/* Saved NFS-e PDFs Archive */}
+        <div className={`${cardClass} rounded-2xl p-5 space-y-3`}>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-display text-sm font-bold flex items-center gap-2">
+              <FileText className="h-4 w-4 text-purple-400" />
+              Minhas Notas Emitidas Salvas ({savedNfseList.length})
+            </h3>
+          </div>
+
+          {savedNfseList.length === 0 ? (
+            <p className="text-xs text-zinc-400">
+              Nenhuma nota em PDF anexada ainda. Assim que você emitir no Gov.br, anexe o PDF acima para deixar salvo por quinzena e compartilhar quando precisar.
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {savedNfseList.map((item) => (
+                <div
+                  key={item.key}
+                  className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] p-3 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className={`font-display text-xs font-bold truncate ${theme === 'dark' ? 'text-white' : 'text-zinc-900'}`}>
+                        {formatNfseFriendlyTitle(item.key)}
+                      </p>
+                      <p className="text-[10px] text-zinc-400 truncate">
+                        {item.pdfName || 'nota-fiscal.pdf'}
+                        {item.pdfUploadedAt
+                          ? ` • Salva em ${formatDateBR(item.pdfUploadedAt.slice(0, 10))}`
+                          : ''}
+                      </p>
+                    </div>
+                    <span className="font-mono text-[10px] font-bold text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-full shrink-0">
+                      EMITIDA
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadSavedNfse(item)}
+                      className={`flex items-center justify-center gap-1 rounded-lg border border-purple-500/35 bg-purple-500/15 py-1.5 text-[11px] font-bold hover:bg-purple-500/25 ${theme === 'dark' ? 'text-purple-200' : 'text-purple-700'}`}
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Baixar PDF
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleShareSavedNfse(item)}
+                      className="flex items-center justify-center gap-1 rounded-lg bg-emerald-500 py-1.5 text-[11px] font-extrabold text-slate-950 hover:bg-emerald-400"
+                    >
+                      <Share2 className="h-3.5 w-3.5" />
+                      Compartilhar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateNfse(item.key, {
+                          pdfId: undefined,
+                          pdfName: undefined,
+                          pdfMime: undefined,
+                          pdfUploadedAt: undefined,
+                        })
+                      }
+                      className="flex items-center justify-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 py-1.5 text-[11px] font-bold text-rose-300 hover:bg-rose-500/20"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Remover
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* DAS MEI Monthly Control (Dia 20) */}

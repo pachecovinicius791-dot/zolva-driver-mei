@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Subtle cyber ring -->
+    <path
+        android:pathData="M54,23 A31,31 0 1,1 53.99,23 Z"
+        android:strokeWidth="0.6"
+        android:strokeColor="#33A855F7" />
+
+    <!-- Futuristic Z + integrated truck cab silhouette -->
+    <path
+        android:pathData="M30.5,31 H77.5 L73.2,40.4 H60.6 L44.3,68.2 H70.3 L75.0,70.7 L78.6,75.0 V77.8 H29.1 L33.4,68.5 L51.9,40.4 H27.7 Z"
+        android:strokeWidth="0.8"
+        android:strokeColor="#E9D5FF"
+        android:strokeLineJoin="round">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="30"
+                android:startY="30"
+                android:endX="78"
+                android:endY="78">
+                <item android:offset="0.0" android:color="#FFE9D5FF" />
+                <item android:offset="0.35" android:color="#FFA855F7" />
+                <item android:offset="0.8" android:color="#FF7C3AED" />
+                <item android:offset="1.0" android:color="#FF4C1D95" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Highway dashed stripe along the diagonal -->
+    <path
+        android:pathData="M64.2,37.5 L59.4,44.9 M56.4,49.5 L51.6,56.9 M48.6,61.5 L42.5,71.0"
+        android:strokeWidth="1.8"
+        android:strokeColor="#F5F3FF"
+        android:strokeLineCap="round" />
+
+    <!-- Cyber cab window + wheels -->
+    <path
+        android:fillColor="#090D16"
+        android:pathData="M69.2,71.1 H73.2 L75.7,74.0 H69.2 Z" />
+    <path
+        android:fillColor="#090D16"
+        android:strokeColor="#C084FC"
+        android:strokeWidth="1.0"
+        android:pathData="M39.6,75.3 A2.5,2.5 0 1,1 39.59,75.3 Z" />
+    <path
+        android:fillColor="#090D16"
+        android:strokeColor="#C084FC"
+        android:strokeWidth="1.0"
+        android:pathData="M70.6,75.3 A2.5,2.5 0 1,1 70.59,75.3 Z" />
+</vector>

@@ -19,6 +19,9 @@ export const DEFAULT_SETTINGS: DriverSettings = {
   cnpj: '',
   vehicleCategory: 'vuc',
   truckModel: '',
+  truckNickname: '',
+  bumperPhrase: '',
+  truckMods: [],
   truckPlate: '',
   truckPhotoId: '',
   routeValue: 322,
@@ -351,10 +354,13 @@ export interface DriverBadge {
   xpReward: number;
 }
 
+export type FrameTier = 'bronze' | 'prata' | 'ouro' | 'lenda';
+
 export interface DriverProgression {
   xp: number;
   level: number;
   levelTitle: string;
+  frameTier: FrameTier;
   nextLevelXp: number | null;
   progressPct: number;
   totalRoutesAllTime: number;
@@ -365,17 +371,38 @@ export interface DriverProgression {
 }
 
 const LEVELS = [
-  { level: 1, title: 'Iniciante de Pista', minXp: 0 },
-  { level: 2, title: 'Parceiro Full', minXp: 300 },
-  { level: 3, title: 'Veterano da Coleta', minXp: 800 },
-  { level: 4, title: 'Capitão do Trecho', minXp: 1600 },
-  { level: 5, title: 'Lenda Zolva', minXp: 3000 },
+  { level: 1, title: 'Iniciante de Pista', minXp: 0, tier: 'bronze' as FrameTier },
+  { level: 2, title: 'Parceiro Full', minXp: 300, tier: 'prata' as FrameTier },
+  { level: 3, title: 'Veterano da Coleta', minXp: 800, tier: 'ouro' as FrameTier },
+  { level: 4, title: 'Capitão do Trecho', minXp: 1600, tier: 'ouro' as FrameTier },
+  { level: 5, title: 'Lenda Zolva', minXp: 3000, tier: 'lenda' as FrameTier },
 ];
+
+function computeBestStreak(workedDates: string[]): number {
+  if (workedDates.length === 0) return 0;
+  const sorted = Array.from(new Set(workedDates)).sort();
+  let best = 1;
+  let current = 1;
+  for (let i = 1; i < sorted.length; i++) {
+    const prev = new Date(`${sorted[i - 1]}T12:00:00`).getTime();
+    const curr = new Date(`${sorted[i]}T12:00:00`).getTime();
+    if (Math.round((curr - prev) / 86400000) === 1) {
+      current += 1;
+      if (current > best) best = current;
+    } else {
+      current = 1;
+    }
+  }
+  return best;
+}
 
 export function computeDriverProgression(
   days: Record<string, DayRecord>,
   receipts: FullReceiptRecord[],
-  settings: DriverSettings
+  settings: DriverSettings,
+  expenses: ExpenseRecord[] = [],
+  nfseStatus: Record<string, FortnightNfseStatus> = {},
+  dasPaidMonths: Record<string, boolean> = {}
 ): DriverProgression {
   const today = getTodayStr();
   const currentMonth = getMonthKey(today);
@@ -386,6 +413,13 @@ export function computeDriverProgression(
   const totalDoubleDays = workedAll.filter((d) => getRouteCount(d) === 2).length;
   const totalGrossAllTime = workedAll.reduce((acc, d) => acc + d.routeValue, 0);
   const totalFullMatches = receipts.filter((r) => r.isMatch).length;
+  const bestStreak = computeBestStreak(workedAll.map((d) => d.date));
+
+  const realRefuelsCount = expenses.filter(
+    (e) => e.category === 'diesel' && (e.liters || 0) > 0 && (e.kmDriven || 0) > 0
+  ).length;
+  const hasEmittedNfse = Object.values(nfseStatus).some((n) => n.emitted);
+  const hasPaidDas = Object.values(dasPaidMonths).some(Boolean);
 
   const monthWorked = workedAll.filter((d) => d.date.startsWith(currentMonth));
   const monthRoutes = monthWorked.reduce((acc, d) => acc + getRouteCount(d), 0);
@@ -397,6 +431,8 @@ export function computeDriverProgression(
     .filter((d) => isDateInCurrentWeek(d.date, today))
     .reduce((acc, d) => acc + getRouteCount(d), 0);
 
+  const modsCount = settings.truckMods?.length ?? 0;
+
   const badges: DriverBadge[] = [
     {
       id: 'truck_profile',
@@ -405,6 +441,22 @@ export function computeDriverProgression(
       category: 'perfil',
       unlocked: Boolean(settings.truckModel && settings.truckPlate && settings.truckPhotoId),
       xpReward: 100,
+    },
+    {
+      id: 'bruto_qualificado',
+      title: 'Bruto Qualificado',
+      desc: 'Foto + placa + 3 modificações no caminhão',
+      category: 'perfil',
+      unlocked: Boolean(settings.truckPhotoId && settings.truckPlate && modsCount >= 3),
+      xpReward: 150,
+    },
+    {
+      id: 'poeta_asfalto',
+      title: 'Poeta do Asfalto',
+      desc: 'Colocou frase de para-choque no perfil',
+      category: 'perfil',
+      unlocked: Boolean(settings.bumperPhrase && settings.bumperPhrase.trim().length >= 5),
+      xpReward: 80,
     },
     {
       id: 'first_route',
@@ -421,6 +473,14 @@ export function computeDriverProgression(
       category: 'rotas',
       unlocked: totalDoubleDays >= 1,
       xpReward: 150,
+    },
+    {
+      id: 'streak_5',
+      title: 'Sequência de Fogo',
+      desc: '5 dias seguidos rodando sem folga',
+      category: 'rotas',
+      unlocked: bestStreak >= 5,
+      xpReward: 250,
     },
     {
       id: 'routes_10',
@@ -480,9 +540,32 @@ export function computeDriverProgression(
       unlocked: totalFullMatches >= 5,
       xpReward: 250,
     },
+    {
+      id: 'sniper_full',
+      title: 'Sniper do Full',
+      desc: '10+ conferências Full sem divergência',
+      category: 'full',
+      unlocked: totalFullMatches >= 10,
+      xpReward: 400,
+    },
+    {
+      id: 'mestre_diesel',
+      title: 'Mestre do Diesel',
+      desc: '3+ abastecimentos reais (km/L)',
+      category: 'metas',
+      unlocked: realRefuelsCount >= 3,
+      xpReward: 180,
+    },
+    {
+      id: 'mei_blindado',
+      title: 'MEI em Dia',
+      desc: 'Emitiu NFS-e e pagou o DAS do mês',
+      category: 'metas',
+      unlocked: hasEmittedNfse && hasPaidDas,
+      xpReward: 200,
+    },
   ];
 
-  // XP = 40 per route + 25 per double day + 20 per matched Full receipt + unlocked badge rewards
   const badgeXp = badges.filter((b) => b.unlocked).reduce((acc, b) => acc + b.xpReward, 0);
   const xp =
     totalRoutesAllTime * 40 + totalDoubleDays * 25 + totalFullMatches * 20 + badgeXp;
@@ -504,6 +587,7 @@ export function computeDriverProgression(
     xp,
     level: current.level,
     levelTitle: current.title,
+    frameTier: current.tier,
     nextLevelXp: next ? next.minXp : null,
     progressPct,
     totalRoutesAllTime,

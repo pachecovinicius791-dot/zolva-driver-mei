@@ -19,12 +19,22 @@ import {
   Trash2,
   Trophy,
   Truck,
+  User as UserIcon,
   UserPlus,
   Users,
+  Wrench,
+  X,
 } from 'lucide-react';
 import type { User } from '@supabase/supabase-js';
 import type { LiveLeaderboardRow } from '../services/cloudSync';
-import type { DayRecord, DriverSettings, FriendRankEntry, FullReceiptRecord } from '../types';
+import type {
+  DayRecord,
+  DriverSettings,
+  ExpenseRecord,
+  FortnightNfseStatus,
+  FriendRankEntry,
+  FullReceiptRecord,
+} from '../types';
 import { getPhoto, savePhoto } from '../utils/photoDb';
 import {
   buildBragMessage,
@@ -43,9 +53,13 @@ import {
 } from '../utils/storage';
 
 interface ProfileTabProps {
+  initialSection?: 'profile' | 'garage';
   settings: DriverSettings;
   days: Record<string, DayRecord>;
   receipts: FullReceiptRecord[];
+  expenses: ExpenseRecord[];
+  nfseStatus: Record<string, FortnightNfseStatus>;
+  dasPaidMonths: Record<string, boolean>;
   friends: FriendRankEntry[];
   cloudUser: User | null;
   cloudSyncing: boolean;
@@ -67,10 +81,31 @@ function readFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
+const TRUCK_MOD_OPTIONS = [
+  'Rebaixado / Arqueado',
+  'Insulfilm Lacrado',
+  'Som Pesado / Trio',
+  'Rodas de Alumínio',
+  'Full LED / Projetor',
+  'Escapamento Direto',
+  'Bigode / Aerofólio',
+  'Cromados / Tanque Polido',
+];
+
+const BUMPER_SUGGESTIONS = [
+  'Quem guia meu caminho é Deus',
+  'Devagar se vai longe, mas de 2ª saída chega antes',
+  'Bruto no trecho, MEI no controle',
+];
+
 export const ProfileTab: React.FC<ProfileTabProps> = ({
+  initialSection = 'profile',
   settings,
   days,
   receipts,
+  expenses,
+  nfseStatus,
+  dasPaidMonths,
   friends,
   cloudUser,
   cloudSyncing,
@@ -90,6 +125,10 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   const [friendCodeInput, setFriendCodeInput] = useState('');
   const [friendError, setFriendError] = useState('');
   const [cardBusy, setCardBusy] = useState(false);
+  const [cardPreviewUrl, setCardPreviewUrl] = useState<string | null>(null);
+  const [cardFile, setCardFile] = useState<File | null>(null);
+  const [cardFeedback, setCardFeedback] = useState<string | null>(null);
+  const [sectionTab, setSectionTab] = useState<'profile' | 'garage'>(initialSection);
 
   // Cloud auth form
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
@@ -127,8 +166,30 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
       ? 'bg-black/30 border-white/[0.06]'
       : 'bg-zinc-50 border-zinc-200/80';
 
-  const progression = computeDriverProgression(days, receipts, settings);
+  const progression = computeDriverProgression(
+    days,
+    receipts,
+    settings,
+    expenses,
+    nfseStatus,
+    dasPaidMonths
+  );
   const unlockedCount = progression.badges.filter((b) => b.unlocked).length;
+
+  const frameBorderClass =
+    progression.frameTier === 'lenda'
+      ? 'ring-2 ring-purple-500/60 border-purple-400'
+      : progression.frameTier === 'ouro'
+      ? 'ring-2 ring-amber-400/50 border-amber-400'
+      : progression.frameTier === 'prata'
+      ? 'ring-2 ring-zinc-300/50 border-zinc-300'
+      : '';
+
+  const toggleTruckMod = (mod: string) => {
+    const current = settings.truckMods || [];
+    const next = current.includes(mod) ? current.filter((m) => m !== mod) : [...current, mod];
+    onUpdateSettings({ truckMods: next });
+  };
 
   const currentMonth = getMonthKey(getTodayStr());
   const myMonthRoutes = Object.values(days)
@@ -255,27 +316,52 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
 
   const handleShareOrDownloadCard = async () => {
     setCardBusy(true);
+    setCardFeedback(null);
     try {
       const file = await generateAchievementCardFile(settings, progression, truckPhotoUrl);
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          title: 'Minha Conquista • Zolva Driver MEI',
-          text: bragText,
-          files: [file],
-        });
-      } else {
-        const url = URL.createObjectURL(file);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = file.name;
-        a.click();
-        URL.revokeObjectURL(url);
-      }
+      const dataUrl = await readFileAsDataUrl(file);
+      setCardFile(file);
+      setCardPreviewUrl(dataUrl);
     } catch {
-      // user cancelled share
+      setCardFeedback('Não foi possível gerar o card agora. Tente novamente.');
     } finally {
       setCardBusy(false);
     }
+  };
+
+  const handleDownloadCardPng = () => {
+    if (!cardPreviewUrl || !cardFile) return;
+    const a = document.createElement('a');
+    a.href = cardPreviewUrl;
+    a.download = cardFile.name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setCardFeedback('Download iniciado! No app Android, você também pode segurar na imagem acima para salvar ou compartilhar.');
+  };
+
+  const handleShareCardNative = async () => {
+    if (!cardFile) return;
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [cardFile] })) {
+        await navigator.share({
+          title: 'Minha Conquista • Zolva Driver MEI',
+          text: bragText,
+          files: [cardFile],
+        });
+        return;
+      }
+      if (navigator.share) {
+        await navigator.share({
+          title: 'Minha Conquista • Zolva Driver MEI',
+          text: bragText,
+        });
+        return;
+      }
+    } catch {
+      // user cancelled or unsupported
+    }
+    window.open(`https://wa.me/?text=${encodeURIComponent(bragText)}`, '_blank', 'noopener,noreferrer');
   };
 
   // Registration Gate Screen
@@ -419,11 +505,40 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 pb-24 lg:pb-8">
+    <div className="space-y-5 pb-24 lg:pb-8">
+      {/* Sub-navigation: Perfil & Selos vs Garagem do Bruto */}
+      <div className="grid grid-cols-2 gap-2 max-w-md">
+        <button
+          type="button"
+          onClick={() => setSectionTab('garage')}
+          className={`flex items-center justify-center gap-2 rounded-2xl border py-2.5 px-3 text-xs font-bold transition ${
+            sectionTab === 'garage'
+              ? 'bg-purple-500/20 border-purple-400 text-purple-300'
+              : 'border-white/10 bg-black/20 text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          <Wrench className="h-4 w-4" />
+          Garagem & Caminhão
+        </button>
+        <button
+          type="button"
+          onClick={() => setSectionTab('profile')}
+          className={`flex items-center justify-center gap-2 rounded-2xl border py-2.5 px-3 text-xs font-bold transition ${
+            sectionTab === 'profile'
+              ? 'bg-purple-500/20 border-purple-400 text-purple-300'
+              : 'border-white/10 bg-black/20 text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          <UserIcon className="h-4 w-4" />
+          Perfil, Selos & Ranking
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
       {/* Left Column: Truck + Driver Profile + Level + Share Hub */}
-      <div className="lg:col-span-5 space-y-5">
+      <div className={`lg:col-span-5 space-y-5 ${sectionTab === 'garage' ? 'lg:col-span-12 max-w-2xl' : ''}`}>
         {/* Level & XP Card */}
-        <div className={`${cardClass} rounded-2xl p-5 space-y-4`}>
+        <div className={`${cardClass} ${frameBorderClass} rounded-2xl p-5 space-y-4 ${sectionTab === 'garage' ? 'hidden' : ''}`}>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-purple-500/20 border border-purple-500/35">
@@ -431,7 +546,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               </div>
               <div>
                 <p className="font-mono text-[10px] uppercase tracking-widest text-purple-400 font-bold">
-                  Nível {progression.level}
+                  Nível {progression.level} • Moldura {progression.frameTier}
                 </p>
                 <h2 className="font-display text-lg font-extrabold">{progression.levelTitle}</h2>
                 <p className="text-[11px] text-zinc-400">
@@ -484,7 +599,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         </div>
 
         {/* Truck Showcase Card */}
-        <div className={`${cardClass} rounded-2xl p-5 space-y-3`}>
+        <div className={`${cardClass} rounded-2xl p-5 space-y-3 ${sectionTab === 'profile' ? 'hidden lg:block' : ''}`}>
           <div className="flex items-center justify-between">
             <h3 className="font-display text-sm font-bold flex items-center gap-2">
               <Truck className="h-4 w-4 text-purple-400" />
@@ -494,7 +609,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               onClick={() => setEditingProfile(true)}
               className="inline-flex items-center gap-1 text-xs font-semibold text-purple-300 hover:underline"
             >
-              <Edit3 className="h-3.5 w-3.5" /> Editar cadastro
+              <Edit3 className="h-3.5 w-3.5" /> Editar perfil & caminhão
             </button>
           </div>
 
@@ -522,10 +637,103 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               </div>
             )}
           </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <label className="cursor-pointer flex items-center justify-center gap-1.5 rounded-xl border border-purple-500/35 bg-purple-500/15 py-2 text-xs font-bold text-purple-300 hover:bg-purple-500/25 transition">
+              <Camera className="h-3.5 w-3.5" />
+              Câmera
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={handleTruckPhotoUpload}
+                className="hidden"
+              />
+            </label>
+            <label className="cursor-pointer flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 py-2 text-xs font-bold text-zinc-200 hover:bg-white/10 transition">
+              <Camera className="h-3.5 w-3.5" />
+              Galeria
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleTruckPhotoUpload}
+                className="hidden"
+              />
+            </label>
+          </div>
+        </div>
+
+        {/* Garagem do Bruto (Customização & Frase de Para-choque) */}
+        <div className={`${cardClass} rounded-2xl p-5 space-y-3.5 ${sectionTab === 'profile' ? 'hidden lg:block' : ''}`}>
+          <div className="flex items-center justify-between">
+            <h3 className="font-display text-sm font-bold flex items-center gap-2">
+              <Wrench className="h-4 w-4 text-purple-400" />
+              Garagem do Bruto (Visual & Estilo)
+            </h3>
+            <span className="font-num text-[11px] font-bold text-purple-400">
+              {(settings.truckMods || []).length} mod(s)
+            </span>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {TRUCK_MOD_OPTIONS.map((mod) => {
+              const active = (settings.truckMods || []).includes(mod);
+              return (
+                <button
+                  key={mod}
+                  type="button"
+                  onClick={() => toggleTruckMod(mod)}
+                  className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                    active
+                      ? 'border-purple-500 bg-purple-500/20 text-purple-300'
+                      : 'border-white/10 bg-black/20 text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {active ? '✓ ' : '+ '}
+                  {mod}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 text-xs pt-1">
+            <div>
+              <label className="block text-[11px] text-zinc-400 mb-1">Apelido do Caminhão</label>
+              <input
+                type="text"
+                value={settings.truckNickname || ''}
+                onChange={(e) => onUpdateSettings({ truckNickname: e.target.value })}
+                placeholder="Ex: Trovão Roxo, Muriçoca, Bruto 9.170"
+                className={`${inputBg} w-full rounded-xl border px-3 py-2`}
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] text-zinc-400 mb-1">Frase de Para-choque</label>
+              <input
+                type="text"
+                value={settings.bumperPhrase || ''}
+                onChange={(e) => onUpdateSettings({ bumperPhrase: e.target.value })}
+                placeholder="Ex: Quem guia meu caminho é Deus"
+                className={`${inputBg} w-full rounded-xl border px-3 py-2`}
+              />
+              <div className="flex flex-wrap gap-1.5 mt-1.5">
+                {BUMPER_SUGGESTIONS.map((phrase) => (
+                  <button
+                    key={phrase}
+                    type="button"
+                    onClick={() => onUpdateSettings({ bumperPhrase: phrase })}
+                    className="text-[10px] rounded-lg border border-white/10 bg-black/20 px-2 py-0.5 text-zinc-400 hover:text-purple-300"
+                  >
+                    "{phrase}"
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
 
         {/* Cloud Sync Account Card (Supabase) */}
-        <div className={`${cardClass} rounded-2xl p-5 space-y-3`}>
+        <div className={`${cardClass} rounded-2xl p-5 space-y-3 ${sectionTab === 'garage' ? 'hidden' : ''}`}>
           <div className="flex items-center justify-between">
             <h3 className="font-display text-sm font-bold flex items-center gap-2">
               <Cloud className="h-4 w-4 text-purple-400" />
@@ -627,7 +835,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         </div>
 
         {/* Share & Brag Hub */}
-        <div className={`${cardClass} rounded-2xl p-5 space-y-3.5`}>
+        <div className={`${cardClass} rounded-2xl p-5 space-y-3.5 ${sectionTab === 'garage' ? 'hidden' : ''}`}>
           <div className="flex items-center justify-between">
             <h3 className="font-display text-sm font-bold flex items-center gap-2">
               <Share2 className="h-4 w-4 text-amber-400" />
@@ -689,11 +897,14 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               ? 'Gerando Card...'
               : 'Gerar Card PNG para Status / Instagram'}
           </button>
+          {cardFeedback && !cardPreviewUrl && (
+            <p className="text-[11px] text-rose-400 text-center">{cardFeedback}</p>
+          )}
         </div>
       </div>
 
       {/* Right Column: Badges & Achievements Gallery */}
-      <div className="lg:col-span-7">
+      <div className={`lg:col-span-7 ${sectionTab === 'garage' ? 'hidden' : ''}`}>
         <div className={`${cardClass} rounded-2xl p-5 sm:p-6 space-y-4`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -862,6 +1073,68 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
           </div>
         </div>
       </div>
+      </div>
+
+      {/* Card PNG Preview Modal */}
+      {cardPreviewUrl && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">
+          <div className={`${cardClass} w-full max-w-md rounded-3xl p-4 sm:p-5 space-y-3.5 border border-purple-500/35 shadow-2xl`}>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-widest text-purple-400 font-bold">
+                  Card Gerado (PNG)
+                </p>
+                <h3 className="font-display text-sm font-bold">Pronto para Status / Instagram</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCardPreviewUrl(null);
+                  setCardFeedback(null);
+                }}
+                className="rounded-xl p-1.5 text-zinc-400 hover:bg-white/10"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="overflow-hidden rounded-2xl border border-purple-500/30 bg-black">
+              <img
+                src={cardPreviewUrl}
+                alt="Card de Conquista Zolva"
+                className="w-full h-auto block"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={handleShareCardNative}
+                className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 py-2.5 text-xs font-extrabold text-slate-950 hover:bg-emerald-400 transition"
+              >
+                <Share2 className="h-4 w-4" />
+                Compartilhar
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadCardPng}
+                className="zolva-btn-purple flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold"
+              >
+                <Download className="h-4 w-4" />
+                Baixar PNG
+              </button>
+            </div>
+
+            {cardFeedback ? (
+              <p className="text-[11px] text-emerald-400 text-center">{cardFeedback}</p>
+            ) : (
+              <p className="text-[11px] text-zinc-400 text-center">
+                Dica: no celular, você também pode segurar o dedo na imagem para salvar ou enviar direto.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -54,15 +54,23 @@ export async function generateAchievementCardFile(
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, 1080, 1080);
 
-  // Outer border
-  ctx.strokeStyle = 'rgba(192, 132, 252, 0.35)';
-  ctx.lineWidth = 4;
+  // Outer border by frame tier (bronze, prata, ouro, lenda)
+  const tierColor =
+    prog.frameTier === 'lenda'
+      ? 'rgba(192, 132, 252, 0.85)'
+      : prog.frameTier === 'ouro'
+      ? 'rgba(251, 191, 36, 0.8)'
+      : prog.frameTier === 'prata'
+      ? 'rgba(203, 213, 225, 0.7)'
+      : 'rgba(180, 83, 9, 0.65)';
+  ctx.strokeStyle = tierColor;
+  ctx.lineWidth = 6;
   ctx.strokeRect(36, 36, 1008, 1008);
 
   // Header brand
   ctx.fillStyle = '#C084FC';
   ctx.font = 'bold 28px monospace';
-  ctx.fillText('ZOLVA DRIVER MEI • CONQUISTA NA PISTA', 80, 110);
+  ctx.fillText(`ZOLVA DRIVER MEI • PATENTE ${prog.frameTier.toUpperCase()}`, 80, 110);
 
   // Driver name & level
   ctx.fillStyle = '#FFFFFF';
@@ -143,18 +151,27 @@ export async function generateAchievementCardFile(
   });
 
   // Footer
+  const modsLine =
+    settings.truckMods && settings.truckMods.length > 0
+      ? ` • ${settings.truckMods.slice(0, 3).join(' • ')}`
+      : '';
   ctx.fillStyle = '#E4E4E7';
-  ctx.font = '26px sans-serif';
+  ctx.font = '24px sans-serif';
   ctx.fillText(
-    settings.truckModel
-      ? `${settings.truckModel}${settings.truckPlate ? ` • Placa ${settings.truckPlate}` : ''}`
-      : 'Zolva Driver MEI',
+    `${settings.truckNickname ? `"${settings.truckNickname}" • ` : ''}${
+      settings.truckModel || 'Caminhão Zolva'
+    }${settings.truckPlate ? ` (${settings.truckPlate})` : ''}${modsLine}`,
     80,
-    955
+    945
   );
+  if (settings.bumperPhrase) {
+    ctx.fillStyle = '#FBBF24';
+    ctx.font = 'italic 24px sans-serif';
+    ctx.fillText(`"${settings.bumperPhrase}"`, 80, 982);
+  }
   ctx.fillStyle = '#A855F7';
-  ctx.font = 'bold 26px monospace';
-  ctx.fillText('driver.zolva.com.br', 80, 998);
+  ctx.font = 'bold 24px monospace';
+  ctx.fillText('driver.zolva.com.br', 80, 1018);
 
   const blob = await new Promise<Blob>((resolve) =>
     canvas.toBlob((b) => resolve(b!), 'image/png')

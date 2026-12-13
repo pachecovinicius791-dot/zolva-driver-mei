@@ -72,13 +72,13 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   expenses,
   receipts,
   stops,
-  checklist,
+  checklist: _checklist,
   theme,
   onSetDayStatus,
   onAddExpense,
   onDeleteExpense,
   onUpdateSettings,
-  onToggleChecklist,
+  onToggleChecklist: _onToggleChecklist,
   onLoadDemo,
   onGoToProfile,
   onTriggerAlert,
@@ -151,6 +151,13 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const fortnightNet = fortnightGross - fortnightTotalDiscounts;
 
   const todayExpenses = expenses.filter((e) => e.date === today);
+  const todayReceipts = receipts.filter((r) => r.date === today);
+
+  const autoRouteDone = todayRecord?.status === 'worked';
+  const autoEnvioDone = todayReceipts.some((r) => r.envioCount > 0);
+  const autoBasePhotoDone = todayReceipts.some((r) => Boolean(r.basePhotoId));
+  const autoFullMatchDone = todayReceipts.some((r) => r.isMatch);
+  const autoExpenseDone = todayExpenses.length > 0;
 
   // Goal Thermometer
   const goal = settings.monthlyGoal > 0 ? settings.monthlyGoal : 8000;
@@ -165,7 +172,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const otherPct = Math.min(100, (monthOther / chartBase) * 100);
   const netPct = Math.max(0, Math.min(100, (monthNet / chartBase) * 100));
 
-  const progression = computeDriverProgression(days, receipts, settings);
+  const progression = computeDriverProgression(days, receipts, settings, expenses);
   const unlockedCount = progression.badges.filter((b) => b.unlocked).length;
 
   // 2nd Route Profit Radar
@@ -492,33 +499,41 @@ export const TodayTab: React.FC<TodayTabProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {[
-              { key: 'envioPrint', label: 'Print Envio Logistics salvo' },
-              { key: 'basePaper', label: 'Papel da base conferido e foto salva' },
-              { key: 'expensesLogged', label: 'Diesel e besteirinhas lançados' },
-              { key: 'sealChecked', label: 'Lacre / baú conferido na saída' },
-            ].map((item) => {
-              const checked = checklist[item.key as keyof Omit<DailyChecklist, 'date'>];
-              return (
-                <button
-                  key={item.key}
-                  onClick={() =>
-                    onToggleChecklist(item.key as keyof Omit<DailyChecklist, 'date'>)
-                  }
-                  className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-xs transition ${
-                    checked
-                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
-                      : 'border-white/[0.06] bg-black/25 text-zinc-300 hover:bg-white/[0.04]'
-                  }`}
-                >
-                  {checked ? (
+              { key: 'route', label: 'Rota de hoje confirmada', checked: autoRouteDone },
+              { key: 'envio', label: 'Bipadagem Envio Logistics salva', checked: autoEnvioDone },
+              { key: 'base', label: 'Foto do comprovante da base', checked: autoBasePhotoDone },
+              { key: 'match', label: 'Conferência Full batida (Positivo)', checked: autoFullMatchDone },
+              { key: 'expense', label: 'Diesel ou gasto de rua lançado', checked: autoExpenseDone },
+            ].map((item) => (
+              <div
+                key={item.key}
+                className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-xs transition select-none ${
+                  item.checked
+                    ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
+                    : 'border-white/[0.06] bg-black/25 text-zinc-400'
+                }`}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  {item.checked ? (
                     <CheckSquare className="h-4 w-4 text-emerald-400 shrink-0" />
                   ) : (
                     <Square className="h-4 w-4 text-zinc-500 shrink-0" />
                   )}
-                  <span className={checked ? 'line-through opacity-80' : ''}>{item.label}</span>
-                </button>
-              );
-            })}
+                  <span className={`truncate ${item.checked ? 'font-semibold' : ''}`}>
+                    {item.label}
+                  </span>
+                </span>
+                <span
+                  className={`font-mono text-[9px] uppercase px-1.5 py-0.5 rounded shrink-0 ${
+                    item.checked
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'bg-purple-500/15 text-purple-300'
+                  }`}
+                >
+                  {item.checked ? 'Feito' : 'Auto'}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
       </div>

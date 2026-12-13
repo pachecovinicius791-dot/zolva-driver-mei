@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { ArrowRight, Check, Truck } from 'lucide-react';
+import { ArrowRight, Check, Smartphone, Truck } from 'lucide-react';
 import type { DriverSettings, VehicleCategory } from '../types';
+import { isNativeApp } from '../utils/nativeNotifications';
 import { ZolvaBrandLogo } from './ZolvaBrandLogo';
 
 interface WelcomeFlowProps {
@@ -80,16 +81,28 @@ export const WelcomeFlow: React.FC<WelcomeFlowProps> = ({ settings, onComplete, 
   return (
     <div className="min-h-screen bg-[#F5F6F4] text-zinc-900 flex flex-col">
       {/* Minimal Top Bar */}
-      <header className="border-b border-zinc-200/80 bg-white px-6 py-4 flex items-center justify-between">
+      <header className="border-b border-zinc-200/80 bg-white px-6 py-4 flex items-center justify-between gap-3">
         <ZolvaBrandLogo size="sm" dark={false} subtitle="Driver MEI" />
-        {onSkip && (
-          <button
-            onClick={onSkip}
-            className="text-xs font-semibold text-zinc-500 hover:text-zinc-800 transition"
-          >
-            Pular apresentação
-          </button>
-        )}
+        <div className="flex items-center gap-3">
+          {!isNativeApp() && (
+            <a
+              href="/Zolva-Driver-MEI.apk"
+              download="Zolva-Driver-MEI.apk"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100 transition"
+            >
+              <Smartphone className="h-3.5 w-3.5" />
+              Baixar App Android (.apk)
+            </a>
+          )}
+          {onSkip && (
+            <button
+              onClick={onSkip}
+              className="text-xs font-semibold text-zinc-500 hover:text-zinc-800 transition"
+            >
+              Pular apresentação
+            </button>
+          )}
+        </div>
       </header>
 
       {/* Centered Minimal Content (Organizze-inspired) */}

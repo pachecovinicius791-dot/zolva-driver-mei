@@ -11,10 +11,12 @@ import {
   PackageCheck,
   Plus,
   Receipt,
+  Smartphone,
   Sparkles,
   Sun,
   Trophy,
   User,
+  Wrench,
   X,
   XCircle,
 } from 'lucide-react';
@@ -72,7 +74,7 @@ import {
   getTodayStr,
   storage,
 } from './utils/storage';
-import { syncOfflineDailyNotifications } from './utils/nativeNotifications';
+import { isNativeApp, syncOfflineDailyNotifications } from './utils/nativeNotifications';
 
 const SIDEBAR_GROUP_1: Array<{ id: ActiveTab; label: string; icon: typeof Home }> = [
   { id: 'today', label: 'Visão geral', icon: Home },
@@ -84,6 +86,7 @@ const SIDEBAR_GROUP_1: Array<{ id: ActiveTab; label: string; icon: typeof Home }
 
 const SIDEBAR_GROUP_2: Array<{ id: ActiveTab; label: string; icon: typeof Home }> = [
   { id: 'mei', label: 'MEI & Gov.br', icon: Building2 },
+  { id: 'garage', label: 'Garagem', icon: Wrench },
   { id: 'profile', label: 'Perfil & Ranking', icon: User },
 ];
 
@@ -134,7 +137,14 @@ export function App() {
   );
   const monthRoutesCount = monthWorked.reduce((acc, d) => acc + getRouteCount(d), 0);
   const monthGross = monthWorked.reduce((acc, d) => acc + d.routeValue, 0);
-  const progression = computeDriverProgression(days, receipts, settings);
+  const progression = computeDriverProgression(
+    days,
+    receipts,
+    settings,
+    expenses,
+    nfseStatus,
+    dasPaidMonths
+  );
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -463,11 +473,27 @@ export function App() {
     const updated: Record<string, FortnightNfseStatus> = {
       ...nfseStatus,
       [key]: {
+        ...nfseStatus[key],
         key,
         emitted: nfseStatus[key]?.emitted ?? false,
         emittedAt: nfseStatus[key]?.emittedAt,
         paymentStatus: status,
         paidAt: status === 'paid' ? new Date().toISOString() : undefined,
+      },
+    };
+    setNfseStatus(updated);
+    storage.saveNfseStatus(updated);
+  };
+
+  const handleUpdateNfse = (key: string, patch: Partial<FortnightNfseStatus>) => {
+    const prev = nfseStatus[key];
+    const updated: Record<string, FortnightNfseStatus> = {
+      ...nfseStatus,
+      [key]: {
+        ...prev,
+        key,
+        emitted: patch.emitted ?? prev?.emitted ?? false,
+        ...patch,
       },
     };
     setNfseStatus(updated);
@@ -650,6 +676,20 @@ export function App() {
                 <Sparkles className="h-4 w-4 text-amber-500" />
                 <span>Boas-Vindas</span>
               </button>
+              {!isNativeApp() && (
+                <a
+                  href="/Zolva-Driver-MEI.apk"
+                  download="Zolva-Driver-MEI.apk"
+                  className={`w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[13px] font-bold transition ${
+                    isLight
+                      ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                      : 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                  }`}
+                >
+                  <Smartphone className="h-4 w-4" />
+                  <span>Baixar App Android (.apk)</span>
+                </a>
+              )}
             </div>
           </div>
 
@@ -859,15 +899,21 @@ export function App() {
             onUpdateSettings={handleUpdateSettings}
             onToggleNfse={handleToggleNfse}
             onSetPaymentStatus={handleSetPaymentStatus}
+            onUpdateNfse={handleUpdateNfse}
             onToggleDasPaid={handleToggleDasPaid}
             onDeleteExpense={handleDeleteExpense}
           />
         )}
-        {activeTab === 'profile' && (
+        {(activeTab === 'profile' || activeTab === 'garage') && (
           <ProfileTab
+            key={activeTab}
+            initialSection={activeTab === 'garage' ? 'garage' : 'profile'}
             settings={settings}
             days={days}
             receipts={receipts}
+            expenses={expenses}
+            nfseStatus={nfseStatus}
+            dasPaidMonths={dasPaidMonths}
             friends={friends}
             cloudUser={cloudUser}
             cloudSyncing={cloudSyncing}
@@ -945,7 +991,10 @@ export function App() {
         <button
           onClick={() => setShowMoreDrawer(true)}
           className={`flex flex-col items-center justify-center rounded-2xl py-2 text-[11px] font-semibold transition ${
-            activeTab === 'diesel' || activeTab === 'mei' || activeTab === 'profile'
+            activeTab === 'diesel' ||
+            activeTab === 'mei' ||
+            activeTab === 'profile' ||
+            activeTab === 'garage'
               ? 'bg-purple-500/20 text-purple-300'
               : 'text-zinc-400'
           }`}
@@ -973,7 +1022,8 @@ export function App() {
                 { id: 'launches', label: 'Lançamentos', desc: 'Gastos e checklist', icon: Receipt },
                 { id: 'diesel', label: 'Rota & Diesel', desc: 'KM e consumo real', icon: Fuel },
                 { id: 'mei', label: 'MEI & Gov.br', desc: 'NFS-e, DAS e PDF', icon: Building2 },
-                { id: 'profile', label: 'Perfil & Ranking', desc: 'Caminhão e selos', icon: User },
+                { id: 'garage', label: 'Garagem', desc: 'Caminhão, foto e mods', icon: Wrench },
+                { id: 'profile', label: 'Perfil & Ranking', desc: 'Nível, selos e nuvem', icon: User },
               ].map((item) => {
                 const Icon = item.icon;
                 return (
@@ -1002,6 +1052,16 @@ export function App() {
                 <p className="font-display text-sm font-bold text-white">Boas-Vindas</p>
                 <p className="text-[11px] text-zinc-400 mt-0.5">Trocar nome / veículo</p>
               </button>
+              {!isNativeApp() && (
+                <a
+                  href="/Zolva-Driver-MEI.apk"
+                  download="Zolva-Driver-MEI.apk"
+                  className="col-span-2 flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-3.5 text-sm font-extrabold text-slate-950"
+                >
+                  <Smartphone className="h-5 w-5" />
+                  Baixar App Android (.apk Offline)
+                </a>
+              )}
             </div>
           </div>
         </div>

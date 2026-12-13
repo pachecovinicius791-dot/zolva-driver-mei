@@ -110,9 +110,13 @@ export const FullCheckTab: React.FC<FullCheckTabProps> = ({
 
   const [filterMonth, setFilterMonth] = useState(today.slice(0, 7));
   const [filterQuinzena, setFilterQuinzena] = useState<1 | 2>(getQuinzena(today));
-  const [modalPhoto, setModalPhoto] = useState<{ title: string; url: string; fileBase: string } | null>(
-    null
-  );
+  const [modalPhoto, setModalPhoto] = useState<{
+    title: string;
+    url: string;
+    fileBase: string;
+    caption?: string;
+    notice?: string;
+  } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const cardClass = theme === 'dark' ? 'zolva-glass' : 'zolva-glass-light';
@@ -204,29 +208,43 @@ export const FullCheckTab: React.FC<FullCheckTabProps> = ({
     setFilterQuinzena(getQuinzena(date));
   };
 
-  const handleViewPhoto = async (photoId: string | undefined, title: string, fileBase: string) => {
+  const handleViewPhoto = async (
+    photoId: string | undefined,
+    title: string,
+    fileBase: string,
+    caption?: string
+  ) => {
     if (!photoId) return;
     const url = await getPhoto(photoId);
-    if (url) setModalPhoto({ title, url, fileBase });
+    if (url) setModalPhoto({ title, url, fileBase, caption });
   };
 
   const handleSharePhoto = async (photoId: string | undefined, title: string, caption: string) => {
     if (!photoId) return;
     const url = await getPhoto(photoId);
     if (!url) return;
+    const fileBase = title.replace(/\s+/g, '-').toLowerCase();
     try {
-      const file = await dataUrlToFile(url, `${title.replace(/\s+/g, '-').toLowerCase()}.png`);
+      const file = await dataUrlToFile(url, `${fileBase}.png`);
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ title, text: caption, files: [file] });
         return;
       }
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = file.name;
-      a.click();
+      if (navigator.share) {
+        await navigator.share({ title, text: caption });
+        return;
+      }
     } catch {
-      // cancelled
+      // fallback to preview modal with WhatsApp & download options
     }
+    setModalPhoto({
+      title,
+      url,
+      fileBase,
+      caption,
+      notice:
+        'Segure o dedo na imagem para salvar/enviar, ou use os botões abaixo para baixar ou mandar no WhatsApp.',
+    });
   };
 
   const handleRemove = async (rec: FullReceiptRecord) => {
@@ -330,25 +348,37 @@ export const FullCheckTab: React.FC<FullCheckTabProps> = ({
 
         {/* 2. Base Receipt (Top Crop OCR for "Pacotes" + number below) */}
         <div className="rounded-xl border border-white/[0.06] bg-black/25 p-3.5 space-y-2.5">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-mono text-[11px] uppercase tracking-wider text-amber-400 font-semibold">
               2. Comprovante da Base (Topo: Pacotes)
             </span>
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-amber-500/15 border border-amber-500/25 px-2.5 py-1 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/25">
-              {ocrLoading === 'base' ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Camera className="h-3.5 w-3.5" />
-              )}
-              {ocrLoading === 'base' ? 'Lendo topo...' : 'Foto Nota (OCR)'}
-              <input
-                type="file"
-                accept="image/*"
-                capture="environment"
-                className="hidden"
-                onChange={(e) => handleFileChange(e, 'base')}
-              />
-            </label>
+            <div className="flex items-center gap-1.5">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-amber-500/20 border border-amber-500/35 px-2.5 py-1 text-[11px] font-bold text-amber-300 hover:bg-amber-500/30">
+                {ocrLoading === 'base' ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Camera className="h-3.5 w-3.5" />
+                )}
+                {ocrLoading === 'base' ? 'Lendo...' : 'Câmera'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="hidden"
+                  onChange={(e) => handleFileChange(e, 'base')}
+                />
+              </label>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-white/10 border border-white/15 px-2.5 py-1 text-[11px] font-semibold text-zinc-200 hover:bg-white/15">
+                <FileImage className="h-3.5 w-3.5" />
+                Galeria
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => handleFileChange(e, 'base')}
+                />
+              </label>
+            </div>
           </div>
           <input
             type="number"
@@ -631,7 +661,8 @@ export const FullCheckTab: React.FC<FullCheckTabProps> = ({
                             handleViewPhoto(
                               rec.envioPrintId,
                               `Print Envio Logistics - ${formatDateBR(rec.date)}`,
-                              `print-envio-${rec.date}`
+                              `print-envio-${rec.date}`,
+                              `Print Envio Logistics ${formatDateBR(rec.date)} — Envio: ${rec.envioCount} | Base: ${rec.baseCount}`
                             )
                           }
                           className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1.5 text-[11px] font-semibold text-purple-300 hover:bg-white/10"
@@ -667,20 +698,41 @@ export const FullCheckTab: React.FC<FullCheckTabProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   onClick={async () => {
-                    const file = await dataUrlToFile(modalPhoto.url, `${modalPhoto.fileBase}.png`);
-                    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                      await navigator.share({ title: modalPhoto.title, files: [file] });
-                    } else {
-                      const a = document.createElement('a');
-                      a.href = modalPhoto.url;
-                      a.download = file.name;
-                      a.click();
+                    try {
+                      const file = await dataUrlToFile(modalPhoto.url, `${modalPhoto.fileBase}.png`);
+                      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                        await navigator.share({
+                          title: modalPhoto.title,
+                          text: modalPhoto.caption,
+                          files: [file],
+                        });
+                        return;
+                      }
+                      if (navigator.share && modalPhoto.caption) {
+                        await navigator.share({ title: modalPhoto.title, text: modalPhoto.caption });
+                        return;
+                      }
+                    } catch {
+                      // fallback below
                     }
+                    const waText = modalPhoto.caption || modalPhoto.title;
+                    window.open(
+                      `https://wa.me/?text=${encodeURIComponent(waText)}`,
+                      '_blank',
+                      'noopener,noreferrer'
+                    );
                   }}
                   className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1 text-xs font-bold text-slate-950"
                 >
                   <Share2 className="h-3.5 w-3.5" /> Compartilhar
                 </button>
+                <a
+                  href={modalPhoto.url}
+                  download={`${modalPhoto.fileBase}.png`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-purple-500/40 bg-purple-500/20 px-2.5 py-1 text-xs font-bold text-purple-200"
+                >
+                  Baixar
+                </a>
                 <button
                   onClick={() => setModalPhoto(null)}
                   className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white"
@@ -694,6 +746,9 @@ export const FullCheckTab: React.FC<FullCheckTabProps> = ({
               alt={modalPhoto.title}
               className="max-h-[75vh] w-full rounded-xl object-contain bg-black"
             />
+            {modalPhoto.notice && (
+              <p className="text-[11px] text-zinc-300 text-center">{modalPhoto.notice}</p>
+            )}
           </div>
         </div>
       )}

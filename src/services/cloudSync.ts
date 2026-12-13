@@ -40,7 +40,14 @@ export interface LiveLeaderboardRow {
 export async function pushCloudState(userId: string, payload: CloudDriverState): Promise<void> {
   const today = getTodayStr();
   const currentMonth = getMonthKey(today);
-  const prog = computeDriverProgression(payload.days, payload.receipts, payload.settings);
+  const prog = computeDriverProgression(
+    payload.days,
+    payload.receipts,
+    payload.settings,
+    payload.expenses,
+    payload.nfseStatus,
+    payload.dasPaidMonths
+  );
   const monthRoutes = Object.values(payload.days)
     .filter((d) => d.date.startsWith(currentMonth) && d.status === 'worked')
     .reduce((acc, d) => acc + getRouteCount(d), 0);

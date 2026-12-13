@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Zolva Empresa • Painel da Transportadora (Modelo)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Manrope:wght@500;600;700;800&family=Sora:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      body { font-family: 'Manrope', sans-serif; background: #f3f4f6; color: #18181b; }
+      .font-display { font-family: 'Sora', sans-serif; letter-spacing: -0.03em; }
+      .font-num { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+      .card { background: #fff; border: 1px solid rgba(24, 24, 27, 0.08); box-shadow: 0 1px 3px rgba(24,24,27,0.04), 0 10px 28px -14px rgba(88,28,135,0.08); }
+    </style>
+  </head>
+  <body class="min-h-screen flex flex-col lg:flex-row">
+    <!-- Left Floating Sidebar -->
+    <aside class="lg:w-72 shrink-0 p-4">
+      <div class="card rounded-2xl p-5 h-full flex flex-col justify-between space-y-6">
+        <div class="space-y-6">
+          <div class="flex items-center gap-3">
+            <div class="h-9 w-9 rounded-xl bg-gradient-to-br from-purple-600 to-violet-900 flex items-center justify-center text-white font-display font-extrabold">
+              Z
+            </div>
+            <div>
+              <p class="font-display font-bold text-base leading-none">Zolva Empresa</p>
+              <p class="font-num text-[10px] uppercase tracking-widest text-purple-600 mt-1">
+                MODELO B2B • FROTA FULL
+              </p>
+            </div>
+          </div>
+
+          <nav class="space-y-1 text-[13px] font-semibold">
+            <button onclick="switchTab('operacao')" id="nav-operacao" class="w-full text-left px-3.5 py-2.5 rounded-xl bg-purple-50 text-purple-700 font-bold">
+              Lançamento Diário
+            </button>
+            <button onclick="switchTab('espelho')" id="nav-espelho" class="w-full text-left px-3.5 py-2.5 rounded-xl text-zinc-600 hover:bg-zinc-100">
+              Espelho Financeiro (Quinzena)
+            </button>
+            <button onclick="switchTab('ticketlog')" id="nav-ticketlog" class="w-full text-left px-3.5 py-2.5 rounded-xl text-zinc-600 hover:bg-zinc-100">
+              Ticket Log (Combustível)
+            </button>
+            <button onclick="switchTab('frota')" id="nav-frota" class="w-full text-left px-3.5 py-2.5 rounded-xl text-zinc-600 hover:bg-zinc-100">
+              Motoristas Vinculados (4)
+            </button>
+          </nav>
+        </div>
+
+        <div class="border-t border-zinc-200 pt-4 space-y-2">
+          <div class="rounded-xl bg-zinc-50 border border-zinc-200 p-3">
+            <p class="text-xs font-bold text-zinc-900">Base Logística Cajamar</p>
+            <p class="text-[11px] text-zinc-500">Operação Coleta Full ML</p>
+          </div>
+          <a href="/" class="block text-center text-xs font-bold text-purple-700 hover:underline pt-1">
+            ← Voltar para o App do Motorista
+          </a>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 p-4 lg:p-6 lg:pl-2 max-w-6xl space-y-5">
+      <!-- Top Greeting Card -->
+      <div class="card rounded-2xl px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-4 text-sm">
+          <span class="text-zinc-600">Painel da Transportadora, <b class="text-zinc-900">Gestor Zolva</b></span>
+          <span class="h-4 w-px bg-zinc-200 hidden sm:inline-block"></span>
+          <span class="text-xs text-zinc-500">Período: <b class="text-purple-700">1ª Quinzena • Dezembro</b></span>
+        </div>
+        <span class="font-num text-[11px] font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-800">
+          PROTÓTIPO INTERATIVO (MODELO)
+        </span>
+      </div>
+
+      <!-- KPI Strip -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="card rounded-2xl p-4">
+          <p class="font-num text-[10px] uppercase text-zinc-500">Rotas Lançadas Hoje</p>
+          <p id="kpi-total" class="font-num text-2xl font-extrabold text-zinc-900 mt-1">4</p>
+        </div>
+        <div class="card rounded-2xl p-4">
+          <p class="font-num text-[10px] uppercase text-emerald-700">Confirmadas Motorista</p>
+          <p id="kpi-ok" class="font-num text-2xl font-extrabold text-emerald-600 mt-1">2</p>
+        </div>
+        <div class="card rounded-2xl p-4">
+          <p class="font-num text-[10px] uppercase text-rose-700">Divergências / Contestações</p>
+          <p id="kpi-div" class="font-num text-2xl font-extrabold text-rose-600 mt-1">1</p>
+        </div>
+        <div class="card rounded-2xl p-4">
+          <p class="font-num text-[10px] uppercase text-purple-700">Total Hoje (Folha)</p>
+          <p id="kpi-valor" class="font-num text-2xl font-extrabold text-purple-700 mt-1">R$ 1.610,00</p>
+        </div>
+      </div>
+
+      <!-- TAB 1: Lançamento Diário -->
+      <div id="tab-operacao" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <form onsubmit="addDispatch(event)" class="card lg:col-span-4 rounded-2xl p-5 space-y-3.5 h-fit">
+          <h2 class="font-display text-base font-bold">Lançar Rota do Dia</h2>
+          <p class="text-xs text-zinc-500">O lançamento cai na hora no app do motorista para ele confirmar.</p>
+
+          <div>
+            <label class="block text-[11px] text-zinc-600 mb-1">Motorista</label>
+            <select id="f-driver" class="w-full rounded-xl border border-zinc-300 px-3 py-2.5 text-xs font-semibold">
+              <option value="Vinícius Pacheco|VW Delivery 9.170">Vinícius Pacheco (VW Delivery 9.170)</option>
+              <option value="Marcos Silva|MB Accelo 1016">Marcos Silva (MB Accelo 1016)</option>
+              <option value="Carlos Eduardo|Renault Master">Carlos Eduardo (Renault Master)</option>
+              <option value="Rafael Costa|VW Constellation">Rafael Costa (VW Constellation)</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] text-zinc-600 mb-1">Saídas</label>
+              <select id="f-routes" onchange="updateDefaultVal()" class="w-full rounded-xl border border-zinc-300 px-3 py-2.5 text-xs font-semibold">
+                <option value="1">1ª Saída</option>
+                <option value="2">2 Saídas (Dobrada)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] text-zinc-600 mb-1">Valor (R$)</label>
+              <input id="f-value" type="number" value="322" class="w-full rounded-xl border border-zinc-300 px-3 py-2.5 text-xs font-num font-bold" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] text-zinc-600 mb-1">Pacotes Conferidos na Base</label>
+            <input id="f-packages" type="number" value="148" class="w-full rounded-xl border border-zinc-300 px-3 py-2.5 text-xs font-num" />
+          </div>
+
+          <button type="submit" class="w-full rounded-xl bg-purple-700 hover:bg-purple-600 text-white py-3 text-xs font-bold transition">
+            Enviar para App do Motorista
+          </button>
+        </form>
+
+        <div class="card lg:col-span-8 rounded-2xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display text-base font-bold">Acompanhamento em Tempo Real (Hoje)</h3>
+            <span class="text-[11px] text-zinc-500">Clique nos botões para simular a resposta do motorista</span>
+          </div>
+          <div id="dispatch-list" class="space-y-2.5"></div>
+        </div>
+      </div>
+
+      <!-- TAB 2: Espelho Financeiro -->
+      <div id="tab-espelho" class="hidden card rounded-2xl p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="font-display text-lg font-bold">Espelho Financeiro da 1ª Quinzena</h2>
+            <p class="text-xs text-zinc-500">Pronto para o financeiro conferir NFS-e e liberar pagamento</p>
+          </div>
+          <button onclick="alert('No sistema completo, baixa o PDF + Excel consolidado da quinzena para o Financeiro!')" class="rounded-xl bg-purple-700 text-white px-4 py-2.5 text-xs font-bold">
+            Exportar Espelho para Financeiro (PDF/Excel)
+          </button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr class="border-b border-zinc-200 text-zinc-500 font-num uppercase text-[10px]">
+                <th class="py-3">Motorista</th>
+                <th class="py-3">Rotas Quinzena</th>
+                <th class="py-3">Bruto</th>
+                <th class="py-3">(-) Ticket Log</th>
+                <th class="py-3">Líquido a Pagar</th>
+                <th class="py-3">NFS-e MEI</th>
+                <th class="py-3">Status</th>
+              </tr>
+            </thead>
+            <tbody id="espelho-body" class="divide-y divide-zinc-100 font-medium"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 2.5: Ticket Log (Combustível) -->
+      <div id="tab-ticketlog" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <form onsubmit="addTicketLog(event)" class="card lg:col-span-4 rounded-2xl p-5 space-y-3.5 h-fit">
+          <h2 class="font-display text-base font-bold">Lançar Ticket Log</h2>
+          <p class="text-xs text-zinc-500">Registre abastecimentos no cartão Ticket Log para descontar automaticamente no espelho da quinzena.</p>
+
+          <div>
+            <label class="block text-[11px] text-zinc-600 mb-1">Motorista (Cartão Ticket Log)</label>
+            <select id="t-driver" class="w-full rounded-xl border border-zinc-300 px-3 py-2.5 text-xs font-semibold">
+              <option value="Vinícius Pacheco">Vinícius Pacheco (Cartão •••• 4821)</option>
+              <option value="Marcos Silva">Marcos Silva (Cartão •••• 9910)</option>
+              <option value="Carlos Eduardo">Carlos Eduardo (Não usa — Próprio)</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] text-zinc-600 mb-1">Valor (R$)</label>
+              <input id="t-value" type="number" step="0.01" value="350" class="w-full rounded-xl border border-zinc-300 px-3 py-2.5 text-xs font-num font-bold" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-zinc-600 mb-1">Litros</label>
+              <input id="t-liters" type="number" step="0.1" value="57" class="w-full rounded-xl border border-zinc-300 px-3 py-2.5 text-xs font-num" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] text-zinc-600 mb-1">Posto / Observação</label>
+            <input id="t-station" type="text" value="Auto Posto Bandeirantes" class="w-full rounded-xl border border-zinc-300 px-3 py-2.5 text-xs" />
+          </div>
+
+          <label class="flex items-center gap-2 text-xs text-zinc-700 font-semibold">
+            <input id="t-deduct" type="checkbox" checked class="accent-purple-600" />
+            Descontar do espelho da quinzena
+          </label>
+
+          <button type="submit" class="w-full rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 py-3 text-xs font-extrabold transition">
+            Registrar Ticket Log
+          </button>
+        </form>
+
+        <div class="card lg:col-span-8 rounded-2xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display text-base font-bold">Abastecimentos Ticket Log (Quinzena)</h3>
+            <span class="text-xs font-num font-bold text-amber-700" id="ticket-total-badge">Total: R$ 1.240,00</span>
+          </div>
+          <div id="ticket-list" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <!-- TAB 3: Frota -->
+      <div id="tab-frota" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="card rounded-2xl p-5">
+          <p class="font-display font-bold text-sm">Vinícius Pacheco</p>
+          <p class="text-xs text-zinc-500">VW Delivery 9.170 • Placa ABC1D23 • Nível 3</p>
+          <span class="inline-block mt-2 text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">App Driver Conectado ✓</span>
+        </div>
+        <div class="card rounded-2xl p-5">
+          <p class="font-display font-bold text-sm">Marcos Silva</p>
+          <p class="text-xs text-zinc-500">MB Accelo 1016 • Placa XYZ9K88 • Nível 2</p>
+          <span class="inline-block mt-2 text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">App Driver Conectado ✓</span>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      let items = [
+        { id: 1, driver: 'Vinícius Pacheco', truck: 'VW Delivery 9.170', routes: 2, value: 644, packages: 296, status: 'confirmed' },
+        { id: 2, driver: 'Marcos Silva', truck: 'MB Accelo 1016', routes: 1, value: 322, packages: 148, status: 'confirmed' },
+        { id: 3, driver: 'Carlos Eduardo', truck: 'Renault Master', routes: 1, value: 322, packages: 132, status: 'contested', note: 'Motorista anexou foto da base: 134 pcts' },
+        { id: 4, driver: 'Rafael Costa', truck: 'VW Constellation', routes: 1, value: 322, packages: 165, status: 'waiting' },
+      ];
+
+      let ticketLogs = [
+        { id: 101, driver: 'Vinícius Pacheco', value: 520, liters: 84.5, station: 'Posto Shell Anhanguera', deduct: true },
+        { id: 102, driver: 'Vinícius Pacheco', value: 400, liters: 65.0, station: 'Auto Posto Bandeirantes', deduct: true },
+        { id: 103, driver: 'Marcos Silva', value: 320, liters: 52.0, station: 'Posto Ipiranga Castelo', deduct: true },
+      ];
+
+      function updateDefaultVal() {
+        const r = Number(document.getElementById('f-routes').value);
+        document.getElementById('f-value').value = r === 2 ? 644 : 322;
+      }
+
+      function switchTab(tab) {
+        ['operacao', 'espelho', 'ticketlog', 'frota'].forEach((t) => {
+          document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+          const nav = document.getElementById('nav-' + t);
+          nav.className = t === tab
+            ? 'w-full text-left px-3.5 py-2.5 rounded-xl bg-purple-50 text-purple-700 font-bold'
+            : 'w-full text-left px-3.5 py-2.5 rounded-xl text-zinc-600 hover:bg-zinc-100';
+        });
+      }
+
+      function addTicketLog(e) {
+        e.preventDefault();
+        const driver = document.getElementById('t-driver').value;
+        const value = Number(document.getElementById('t-value').value) || 0;
+        const liters = Number(document.getElementById('t-liters').value) || 0;
+        const station = document.getElementById('t-station').value || 'Posto Ticket Log';
+        const deduct = document.getElementById('t-deduct').checked;
+        if (value <= 0) return;
+        ticketLogs.unshift({ id: Date.now(), driver, value, liters, station, deduct });
+        render();
+      }
+
+      function addDispatch(e) {
+        e.preventDefault();
+        const [driver, truck] = document.getElementById('f-driver').value.split('|');
+        const routes = Number(document.getElementById('f-routes').value);
+        const value = Number(document.getElementById('f-value').value) || 322;
+        const packages = Number(document.getElementById('f-packages').value) || 100;
+        items.unshift({ id: Date.now(), driver, truck, routes, value, packages, status: 'waiting' });
+        render();
+      }
+
+      function setStatus(id, status) {
+        items = items.map((it) => it.id === id ? { ...it, status, note: status === 'contested' ? 'Motorista contestou com foto do comprovante' : undefined } : it);
+        render();
+      }
+
+      function render() {
+        const list = document.getElementById('dispatch-list');
+        list.innerHTML = items.map((it) => {
+          const badge = it.status === 'confirmed'
+            ? '<span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">CONFIRMADO PELO MOTORISTA ✓</span>'
+            : it.status === 'contested'
+            ? '<span class="px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">CONTESTADO C/ FOTO ⚠️</span>'
+            : '<span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">AGUARDANDO MOTORISTA</span>';
+
+          return `
+            <div class="rounded-xl border border-zinc-200 p-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p class="text-xs font-bold text-zinc-900">${it.driver} <span class="text-zinc-500 font-normal">• ${it.truck}</span></p>
+                <p class="font-num text-xs text-zinc-600 mt-0.5">${it.routes}x saída(s) • <b>R$ ${it.value.toFixed(2).replace('.', ',')}</b> • ${it.packages} pcts</p>
+                ${it.note ? `<p class="text-[11px] text-rose-700 font-semibold mt-1">${it.note}</p>` : ''}
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                ${badge}
+                ${it.status === 'waiting' ? `
+                  <button onclick="setStatus(${it.id}, 'confirmed')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold">Simular Confirmar</button>
+                  <button onclick="setStatus(${it.id}, 'contested')" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[10px] font-bold">Simular Contestar</button>
+                ` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        document.getElementById('kpi-total').textContent = items.length;
+        document.getElementById('kpi-ok').textContent = items.filter((i) => i.status === 'confirmed').length;
+        document.getElementById('kpi-div').textContent = items.filter((i) => i.status === 'contested').length;
+        const total = items.reduce((s, i) => s + i.value, 0);
+        document.getElementById('kpi-valor').textContent = total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+        // Render Ticket Log list
+        const tTotal = ticketLogs.reduce((s, t) => s + t.value, 0);
+        document.getElementById('ticket-total-badge').textContent = 'Total: ' + tTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        document.getElementById('ticket-list').innerHTML = ticketLogs.map((t) => `
+          <div class="rounded-xl border border-zinc-200 p-3 flex items-center justify-between text-xs">
+            <div>
+              <p class="font-bold text-zinc-900">${t.driver} <span class="font-normal text-zinc-500">• ${t.station}</span></p>
+              <p class="font-num text-zinc-600">${t.liters} L • ${t.deduct ? 'Desconta na quinzena' : 'Custeado pela empresa'}</p>
+            </div>
+            <span class="font-num font-bold text-amber-700">- R$ ${t.value.toFixed(2).replace('.', ',')}</span>
+          </div>
+        `).join('');
+
+        // Render Espelho Financeiro with Ticket Log deduction
+        const espelhoDrivers = [
+          { name: 'Vinícius Pacheco', routes: 14, gross: 4508, nfse: 'Anexada ✓', status: 'LIBERADO P/ PAGTO', badge: 'bg-emerald-100 text-emerald-800' },
+          { name: 'Marcos Silva', routes: 12, gross: 3864, nfse: 'Aguardando NFS-e', status: 'CONFERIDO', badge: 'bg-amber-100 text-amber-800' },
+          { name: 'Carlos Eduardo', routes: 11, gross: 3542, nfse: '1 divergência (-2 pcts)', status: 'EM REVISÃO', badge: 'bg-rose-100 text-rose-800' },
+        ];
+        document.getElementById('espelho-body').innerHTML = espelhoDrivers.map((d) => {
+          const tl = ticketLogs.filter((t) => t.driver === d.name && t.deduct).reduce((s, t) => s + t.value, 0);
+          const net = d.gross - tl;
+          return `
+            <tr>
+              <td class="py-3 font-bold">${d.name}</td>
+              <td class="py-3 font-num">${d.routes} rotas</td>
+              <td class="py-3 font-num">R$ ${d.gross.toFixed(2).replace('.', ',')}</td>
+              <td class="py-3 font-num text-amber-700 font-semibold">${tl > 0 ? '- R$ ' + tl.toFixed(2).replace('.', ',') : 'R$ 0,00'}</td>
+              <td class="py-3 font-num font-bold text-purple-700">R$ ${net.toFixed(2).replace('.', ',')}</td>
+              <td class="py-3 font-semibold">${d.nfse}</td>
+              <td class="py-3"><span class="px-2.5 py-1 rounded-full ${d.badge} text-[10px] font-bold">${d.status}</span></td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      render();
+    </script>
+  </body>
+</html>
