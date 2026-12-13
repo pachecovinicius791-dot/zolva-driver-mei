@@ -5,6 +5,7 @@ const config: CapacitorConfig = {
   appName: 'Zolva Driver MEI',
   webDir: 'dist',
   server: {
+    url: 'https://driver.zolva.com.br',
     androidScheme: 'https',
   },
 };
