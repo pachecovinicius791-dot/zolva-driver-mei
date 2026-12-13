@@ -15,6 +15,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { DayRecord, FullReceiptRecord } from '../types';
+import { shareFileOrFallback } from '../utils/nativeShare';
 import { deletePhoto, getPhoto, savePhoto } from '../utils/photoDb';
 import {
   formatBRL,
@@ -82,12 +83,6 @@ function preprocessImageForOcr(dataUrl: string, cropTopOnly: boolean): Promise<s
     img.onerror = () => resolve(dataUrl);
     img.src = dataUrl;
   });
-}
-
-async function dataUrlToFile(dataUrl: string, filename: string): Promise<File> {
-  const res = await fetch(dataUrl);
-  const blob = await res.blob();
-  return new File([blob], filename, { type: blob.type || 'image/png' });
 }
 
 export const FullCheckTab: React.FC<FullCheckTabProps> = ({
@@ -219,31 +214,197 @@ export const FullCheckTab: React.FC<FullCheckTabProps> = ({
     if (url) setModalPhoto({ title, url, fileBase, caption });
   };
 
-  const handleSharePhoto = async (photoId: string | undefined, title: string, caption: string) => {
-    if (!photoId) return;
-    const url = await getPhoto(photoId);
-    if (!url) return;
-    const fileBase = title.replace(/\s+/g, '-').toLowerCase();
-    try {
-      const file = await dataUrlToFile(url, `${fileBase}.png`);
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ title, text: caption, files: [file] });
-        return;
+  const loadImageEl = (src: string): Promise<HTMLImageElement | null> =>
+    new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+
+  const buildCombinedReceiptDataUrl = async (
+    rec: FullReceiptRecord,
+    baseUrl: string | null,
+    printUrl: string | null
+  ): Promise<string> => {
+    const [printImg, baseImg] = await Promise.all([
+      printUrl ? loadImageEl(printUrl) : Promise.resolve(null),
+      baseUrl ? loadImageEl(baseUrl) : Promise.resolve(null),
+    ]);
+
+    const hasBoth = Boolean(printImg && baseImg);
+    const hasAny = Boolean(printImg || baseImg);
+    const width = 1200;
+    const height = hasAny ? 1160 : 420;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d')!;
+
+    // Dark obsidian background
+    const bg = ctx.createLinearGradient(0, 0, width, height);
+    bg.addColorStop(0, '#090714');
+    bg.addColorStop(1, '#110d24');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, width, height);
+
+    // Outer frame
+    ctx.strokeStyle = rec.isMatch ? 'rgba(16, 185, 129, 0.5)' : 'rgba(244, 63, 94, 0.55)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(20, 20, width - 40, height - 40);
+
+    // Header
+    ctx.fillStyle = '#C084FC';
+    ctx.font = 'bold 22px monospace';
+    ctx.fillText('ZOLVA DRIVER MEI • CONFERÊNCIA COLETA FULL', 52, 68);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 38px sans-serif';
+    ctx.fillText(`${formatDateBR(rec.date)}  •  ${rec.quinzena}ª Quinzena`, 52, 118);
+
+    // Status pill
+    const badgeW = 390;
+    const badgeX = width - badgeW - 52;
+    ctx.fillStyle = rec.isMatch ? 'rgba(16, 185, 129, 0.18)' : 'rgba(244, 63, 94, 0.2)';
+    ctx.beginPath();
+    ctx.roundRect(badgeX, 46, badgeW, 54, 14);
+    ctx.fill();
+    ctx.strokeStyle = rec.isMatch ? '#10B981' : '#F43F5E';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = rec.isMatch ? '#34D399' : '#FB7185';
+    ctx.font = 'bold 21px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      rec.isMatch ? 'POSITIVO • CONFERÊNCIA BATEU' : 'NEGATIVO • DIVERGÊNCIA',
+      badgeX + badgeW / 2,
+      80
+    );
+    ctx.textAlign = 'left';
+
+    // 3 Summary cards
+    const diffStr = rec.diff > 0 ? `+${rec.diff}` : `${rec.diff}`;
+    const cards = [
+      { label: 'ENVIO LOGISTICS (BIPADO)', val: `${rec.envioCount} pcts`, color: '#38BDF8' },
+      { label: 'COMPROVANTE DA BASE', val: `${rec.baseCount} pcts`, color: '#C084FC' },
+      {
+        label: 'DIFERENÇA',
+        val: rec.isMatch ? '0 (OK)' : `${diffStr} pcts`,
+        color: rec.isMatch ? '#34D399' : '#FB7185',
+      },
+    ];
+
+    cards.forEach((c, idx) => {
+      const cx = 52 + idx * 372;
+      const cw = 352;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+      ctx.beginPath();
+      ctx.roundRect(cx, 152, cw, 108, 16);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = '#A1A1AA';
+      ctx.font = 'bold 17px monospace';
+      ctx.fillText(c.label, cx + 22, 188);
+
+      ctx.fillStyle = c.color;
+      ctx.font = 'bold 36px monospace';
+      ctx.fillText(c.val, cx + 22, 236);
+    });
+
+    // Photos section
+    if (hasAny) {
+      const panels: Array<{ title: string; img: HTMLImageElement; color: string }> = [];
+      if (printImg) {
+        panels.push({ title: `PRINT ENVIO LOGISTICS (${rec.envioCount} pcts)`, img: printImg, color: '#38BDF8' });
       }
-      if (navigator.share) {
-        await navigator.share({ title, text: caption });
-        return;
+      if (baseImg) {
+        panels.push({ title: `COMPROVANTE DA BASE (${rec.baseCount} pcts)`, img: baseImg, color: '#A855F7' });
       }
-    } catch {
-      // fallback to preview modal with WhatsApp & download options
+
+      const panelY = 286;
+      const panelH = 770;
+      const panelGap = 28;
+      const panelW = hasBoth ? (width - 104 - panelGap) / 2 : width - 104;
+
+      panels.forEach((p, idx) => {
+        const px = 52 + idx * (panelW + panelGap);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.beginPath();
+        ctx.roundRect(px, panelY, panelW, panelH, 18);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = p.color;
+        ctx.font = 'bold 18px monospace';
+        ctx.fillText(p.title, px + 20, panelY + 34);
+
+        const imgAreaX = px + 14;
+        const imgAreaY = panelY + 50;
+        const imgAreaW = panelW - 28;
+        const imgAreaH = panelH - 64;
+
+        const scale = Math.min(imgAreaW / p.img.width, imgAreaH / p.img.height);
+        const dw = p.img.width * scale;
+        const dh = p.img.height * scale;
+        const dx = imgAreaX + (imgAreaW - dw) / 2;
+        const dy = imgAreaY + (imgAreaH - dh) / 2;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(imgAreaX, imgAreaY, imgAreaW, imgAreaH, 12);
+        ctx.clip();
+        ctx.drawImage(p.img, dx, dy, dw, dh);
+        ctx.restore();
+      });
     }
-    setModalPhoto({
+
+    // Footer
+    const footerY = height - 48;
+    ctx.fillStyle = '#A1A1AA';
+    ctx.font = '19px sans-serif';
+    const obsText = rec.observation ? `Obs: ${rec.observation}  •  ` : '';
+    ctx.fillText(`${obsText}Gerado por Zolva Driver MEI`, 52, footerY);
+
+    return canvas.toDataURL('image/png');
+  };
+
+  const handleShareCombinedReceipt = async (rec: FullReceiptRecord) => {
+    const [baseUrl, printUrl] = await Promise.all([
+      rec.basePhotoId ? getPhoto(rec.basePhotoId) : Promise.resolve(null),
+      rec.envioPrintId ? getPhoto(rec.envioPrintId) : Promise.resolve(null),
+    ]);
+
+    const statusLabel = rec.isMatch
+      ? 'POSITIVO (Conferência bateu)'
+      : `NEGATIVO (Divergência de ${rec.diff > 0 ? `+${rec.diff}` : rec.diff} pacote(s))`;
+    const caption = `*Conferência Coleta Full (${formatDateBR(rec.date)})*\n• Envio Logistics: ${rec.envioCount} pacotes\n• Papel da Base: ${rec.baseCount} pacotes\n• Status: ${statusLabel}${rec.observation ? `\n• Obs: ${rec.observation}` : ''}`;
+    const title = `Conferência Full ${formatDateBR(rec.date)}`;
+    const fileBase = `conferencia-full-${rec.date}`;
+
+    const combinedUrl = await buildCombinedReceiptDataUrl(rec, baseUrl, printUrl);
+
+    const status = await shareFileOrFallback({
       title,
-      url,
+      text: caption,
+      fileName: `${fileBase}.png`,
+      dataUrl: combinedUrl,
+    });
+    if (status === 'shared') return;
+
+    setModalPhoto({
+      title: `${title} (Print + Base)`,
+      url: combinedUrl,
       fileBase,
       caption,
       notice:
-        'Segure o dedo na imagem para salvar/enviar, ou use os botões abaixo para baixar ou mandar no WhatsApp.',
+        'Imagem completa com Print + Comprovante da Base + Conferência! Segure na imagem para salvar ou use Compartilhar / Baixar.',
     });
   };
 
@@ -625,35 +786,27 @@ export const FullCheckTab: React.FC<FullCheckTabProps> = ({
                         <Copy className="h-3.5 w-3.5" />
                         {copiedId === rec.id ? 'Copiado' : 'Texto'}
                       </button>
+                      <button
+                        onClick={() => handleShareCombinedReceipt(rec)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/25"
+                        title="Compartilhar conferência completa (Print + Comprovante)"
+                      >
+                        <Share2 className="h-3.5 w-3.5" /> Compartilhar
+                      </button>
                       {rec.basePhotoId && (
-                        <>
-                          <button
-                            onClick={() =>
-                              handleViewPhoto(
-                                rec.basePhotoId,
-                                `Comprovante Base - ${formatDateBR(rec.date)}`,
-                                `comprovante-base-${rec.date}`
-                              )
-                            }
-                            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1.5 text-[11px] font-semibold text-sky-400 hover:bg-white/10"
-                            title="Ver foto do comprovante"
-                          >
-                            <Eye className="h-3.5 w-3.5" /> Foto
-                          </button>
-                          <button
-                            onClick={() =>
-                              handleSharePhoto(
-                                rec.basePhotoId,
-                                `Comprovante ${formatDateBR(rec.date)}`,
-                                `Comprovante Full ${formatDateBR(rec.date)} — Envio: ${rec.envioCount} | Base: ${rec.baseCount}`
-                              )
-                            }
-                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-2 py-1.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/25"
-                            title="Compartilhar foto do comprovante"
-                          >
-                            <Share2 className="h-3.5 w-3.5" /> Compartilhar
-                          </button>
-                        </>
+                        <button
+                          onClick={() =>
+                            handleViewPhoto(
+                              rec.basePhotoId,
+                              `Comprovante Base - ${formatDateBR(rec.date)}`,
+                              `comprovante-base-${rec.date}`
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1.5 text-[11px] font-semibold text-sky-400 hover:bg-white/10"
+                          title="Ver foto do comprovante"
+                        >
+                          <Eye className="h-3.5 w-3.5" /> Foto
+                        </button>
                       )}
                       {rec.envioPrintId && (
                         <button
@@ -698,23 +851,13 @@ export const FullCheckTab: React.FC<FullCheckTabProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   onClick={async () => {
-                    try {
-                      const file = await dataUrlToFile(modalPhoto.url, `${modalPhoto.fileBase}.png`);
-                      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                        await navigator.share({
-                          title: modalPhoto.title,
-                          text: modalPhoto.caption,
-                          files: [file],
-                        });
-                        return;
-                      }
-                      if (navigator.share && modalPhoto.caption) {
-                        await navigator.share({ title: modalPhoto.title, text: modalPhoto.caption });
-                        return;
-                      }
-                    } catch {
-                      // fallback below
-                    }
+                    const status = await shareFileOrFallback({
+                      title: modalPhoto.title,
+                      text: modalPhoto.caption,
+                      fileName: `${modalPhoto.fileBase}.png`,
+                      dataUrl: modalPhoto.url,
+                    });
+                    if (status === 'shared') return;
                     const waText = modalPhoto.caption || modalPhoto.title;
                     window.open(
                       `https://wa.me/?text=${encodeURIComponent(waText)}`,

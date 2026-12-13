@@ -137,6 +137,18 @@ export function App() {
   );
   const monthRoutesCount = monthWorked.reduce((acc, d) => acc + getRouteCount(d), 0);
   const monthGross = monthWorked.reduce((acc, d) => acc + d.routeValue, 0);
+  const currentQuinzena = getQuinzena(today);
+  const quinzenaGross = monthWorked
+    .filter((d) => getQuinzena(d.date) === currentQuinzena)
+    .reduce((acc, d) => acc + d.routeValue, 0);
+  const [yrStr, moStr] = currentMonth.split('-');
+  const lastDayOfMonth = new Date(Number(yrStr), Number(moStr), 0).getDate();
+  const shortMonths = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+  const shortMonthLabel = shortMonths[Math.max(0, Number(moStr) - 1)] || moStr;
+  const quinzenaPeriodLabel =
+    currentQuinzena === 1
+      ? `01 a 15 ${shortMonthLabel}`
+      : `16 a ${lastDayOfMonth} ${shortMonthLabel}`;
   const progression = computeDriverProgression(
     days,
     receipts,
@@ -569,8 +581,6 @@ export function App() {
     );
   }
 
-  const currentQuinzena = getQuinzena(today);
-
   const isLight = theme === 'light';
 
   return (
@@ -759,7 +769,7 @@ export function App() {
               </span>
               <span className={`font-num text-[10px] ${isLight ? 'text-purple-700' : 'text-purple-400'}`}>
                 {settings.truckPlate ? `${settings.truckPlate} • ` : ''}
-                {formatBRL(settings.routeValue)}
+                {quinzenaPeriodLabel}: {formatBRL(quinzenaGross)}
               </span>
             </button>
             <button

@@ -35,6 +35,7 @@ import type {
   FriendRankEntry,
   FullReceiptRecord,
 } from '../types';
+import { shareFileOrFallback } from '../utils/nativeShare';
 import { getPhoto, savePhoto } from '../utils/photoDb';
 import {
   buildBragMessage,
@@ -341,26 +342,14 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   };
 
   const handleShareCardNative = async () => {
-    if (!cardFile) return;
-    try {
-      if (navigator.canShare && navigator.canShare({ files: [cardFile] })) {
-        await navigator.share({
-          title: 'Minha Conquista • Zolva Driver MEI',
-          text: bragText,
-          files: [cardFile],
-        });
-        return;
-      }
-      if (navigator.share) {
-        await navigator.share({
-          title: 'Minha Conquista • Zolva Driver MEI',
-          text: bragText,
-        });
-        return;
-      }
-    } catch {
-      // user cancelled or unsupported
-    }
+    if (!cardFile || !cardPreviewUrl) return;
+    const status = await shareFileOrFallback({
+      title: 'Minha Conquista • Zolva Driver MEI',
+      text: bragText,
+      fileName: cardFile.name,
+      dataUrl: cardPreviewUrl,
+    });
+    if (status === 'shared') return;
     window.open(`https://wa.me/?text=${encodeURIComponent(bragText)}`, '_blank', 'noopener,noreferrer');
   };
 

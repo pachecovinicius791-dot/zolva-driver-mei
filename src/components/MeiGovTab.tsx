@@ -37,6 +37,7 @@ import {
   getRouteCount,
   getTodayStr,
 } from '../utils/storage';
+import { shareFileOrFallback } from '../utils/nativeShare';
 import { getPhoto, savePhoto } from '../utils/photoDb';
 
 interface MeiGovTabProps {
@@ -150,23 +151,13 @@ export const MeiGovTab: React.FC<MeiGovTabProps> = ({
       return;
     }
     const title = formatNfseFriendlyTitle(item.key);
-    try {
-      const res = await fetch(dataUrl);
-      const blob = await res.blob();
-      const file = new File([blob], buildDownloadFileName(item), {
-        type: item.pdfMime || blob.type || 'application/pdf',
-      });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          title,
-          text: `${title} — Zolva Driver MEI`,
-          files: [file],
-        });
-        return;
-      }
-    } catch {
-      // fallback below
-    }
+    const status = await shareFileOrFallback({
+      title,
+      text: `${title} — Zolva Driver MEI`,
+      fileName: buildDownloadFileName(item),
+      dataUrl,
+    });
+    if (status === 'shared') return;
     await handleDownloadSavedNfse(item);
     window.open(
       `https://wa.me/?text=${encodeURIComponent(`Segue a *${title}* emitida no portal Gov.br.`)}`,
